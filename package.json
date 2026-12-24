@@ -1,0 +1,30 @@
+{
+  "name": "@manacommunityapp/education-portal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "type-check": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "dev": "vite",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@manacommunityapp/api-sdk": "workspace:*",
+    "@manacommunityapp/auth-sdk": "workspace:*",
+    "@manacommunityapp/config": "workspace:*",
+    "@manacommunityapp/types": "workspace:*",
+    "@manacommunityapp/ui-kit": "workspace:*",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.2.4",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.1",
+    "tailwindcss": "^4.2.4",
+    "typescript": "~6.0.2",
+    "vite": "^8.2.0"
+  }
+}
