@@ -8,6 +8,7 @@ import EducationInstitutionsPage from './EducationInstitutionsPage';
 import EducationStudentsPage from './EducationStudentsPage';
 import EducationAcademicsPage from './EducationAcademicsPage';
 import { EducationAcademyAdminPage, EducationAcademyPage } from './EducationAcademyPage';
+import EducationCampusOpsPage from './EducationCampusOpsPage';
 import './index.css';
 
 const portalName = 'Mana Education Portal';
@@ -20,6 +21,7 @@ const baseNavItems = [
   { id: 'institutions', label: 'Institutions', href: '/institutions' },
   { id: 'students', label: 'Students', href: '/students' },
   { id: 'academics', label: 'Academics & Courses', href: '/academics' },
+  { id: 'campus-ops', label: 'Fees, Discipline & Bus', href: '/campus-ops' },
   { id: 'academy', label: 'Community Academy', href: '/academy' },
 ];
 
@@ -59,6 +61,8 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
       ? 'students'
       : pathname === '/academics'
         ? 'academics'
+        : pathname === '/campus-ops'
+          ? 'campus-ops'
         : pathname === '/academy/admin'
           ? 'academy-admin'
           : pathname.startsWith('/academy')
@@ -92,6 +96,8 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
           <EducationStudentsPage institutionId={selectedInstitutionId} />
         ) : activeItemId === 'academics' ? (
           <EducationAcademicsPage institutionId={selectedInstitutionId} />
+        ) : activeItemId === 'campus-ops' ? (
+          <EducationCampusOpsPage institutionId={selectedInstitutionId} />
         ) : activeItemId === 'academy-admin' ? (
           canAdminAcademy
             ? <EducationAcademyAdminPage />
