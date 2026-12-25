@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@manacommunityapp/api-sdk": "^0.1.7",
+    "@manacommunityapp/api-sdk": "^0.1.8",
     "@manacommunityapp/auth-sdk": "^0.1.4",
     "@manacommunityapp/config": "^0.1.2",
     "@manacommunityapp/types": "^0.1.2",
