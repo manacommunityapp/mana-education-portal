@@ -3,6 +3,7 @@ import { createHubApi } from '@manacommunityapp/api-sdk';
 import type { EducationStudentSummary } from '@manacommunityapp/types';
 import { Badge, Button, Card, CardContent, EmptyState, Input, NotificationBanner, PageHeader, Spinner } from '@manacommunityapp/ui-kit';
 import { api } from './lib/api';
+import { eduApi } from './lib/edu';
 
 const hubApi = createHubApi(api);
 
@@ -95,7 +96,21 @@ export default function EducationStudentsPage({ institutionId }: { institutionId
                   <div className="font-semibold">{st.fullName || [st.givenName, st.familyName].filter(Boolean).join(' ') || `Student #${st.id}`}</div>
                   <div className="text-xs text-slate-500">Admission: {st.admissionNumber || '—'}</div>
                 </div>
-                <Badge>{st.status || 'ACTIVE'}</Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge>{st.status || 'ACTIVE'}</Badge>
+                  <Button size="sm" variant="outline" disabled={saving} onClick={() => void (async () => {
+                    setSaving(true); setError(''); setNotice('');
+                    try { await eduApi.issueIdCard(institutionId, st.id); setNotice(`Issued ID card for ${st.fullName || `#${st.id}`}.`); }
+                    catch (c) { setError(c instanceof Error ? c.message : 'Could not issue ID card.'); }
+                    finally { setSaving(false); }
+                  })()}>Issue ID</Button>
+                  <Button size="sm" variant="outline" disabled={saving} onClick={() => void (async () => {
+                    setSaving(true); setError(''); setNotice('');
+                    try { const res = await eduApi.issuePickupOtp(institutionId, st.id); setNotice(`Pickup OTP generated: ${String(res.otp ?? 'Issued')}`); }
+                    catch (c) { setError(c instanceof Error ? c.message : 'Could not generate pickup OTP.'); }
+                    finally { setSaving(false); }
+                  })()}>Pickup OTP</Button>
+                </div>
               </CardContent>
             </Card>
           ))}
