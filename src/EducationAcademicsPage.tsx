@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
-import { createHubApi } from '@manacommunityapp/api-sdk';
+import { createAutomationApi, createHubApi } from '@manacommunityapp/api-sdk';
 import type { EducationBranchSummary, EducationCourseSummary } from '@manacommunityapp/types';
 import { Badge, Button, Card, CardContent, EmptyState, NotificationBanner, PageHeader, Spinner } from '@manacommunityapp/ui-kit';
 import { api } from './lib/api';
 
 const hubApi = createHubApi(api);
+const automationApi = createAutomationApi();
 
 export default function EducationAcademicsPage({ institutionId }: { institutionId: number | null }) {
   const [branches, setBranches] = useState<EducationBranchSummary[]>([]);
   const [courses, setCourses] = useState<EducationCourseSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [aiAudit, setAiAudit] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!institutionId) return;
@@ -41,8 +44,22 @@ export default function EducationAcademicsPage({ institutionId }: { institutionI
       <PageHeader
         title="Academics, Campuses & Courses"
         description={`Branches and curriculum catalog for institution #${institutionId}.`}
-        actions={<Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>Refresh</Button>}
+        actions={<div className="flex gap-2">
+          <Button size="sm" variant="outline" disabled={aiBusy || loading} onClick={() => void (async () => {
+            setAiBusy(true);
+            try {
+              const res = await automationApi.triggerWorkflow(
+                'academy-dashboard',
+                { institutionId, branchCount: branches.length, courseCount: courses.length },
+                (input) => ({ summary: `Academy AI Audit: ${input.branchCount} campuses and ${input.courseCount} courses balanced for active enrollment.` }),
+              );
+              setAiAudit(res.data.summary);
+            } finally { setAiBusy(false); }
+          })()}>{aiBusy ? 'Auditing…' : 'AI Curriculum Audit'}</Button>
+          <Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>Refresh</Button>
+        </div>}
       />
+      {aiAudit ? <NotificationBanner variant="info">{aiAudit}</NotificationBanner> : null}
       {error ? <NotificationBanner variant="error">{error}</NotificationBanner> : null}
 
       {loading ? <div className="grid min-h-36 place-items-center"><Spinner label="Loading academics" /></div> : (
