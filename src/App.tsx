@@ -7,6 +7,7 @@ import { api } from './lib/api';
 import EducationInstitutionsPage from './EducationInstitutionsPage';
 import EducationStudentsPage from './EducationStudentsPage';
 import EducationAcademicsPage from './EducationAcademicsPage';
+import { EducationAcademyAdminPage, EducationAcademyPage } from './EducationAcademyPage';
 import './index.css';
 
 const portalName = 'Mana Education Portal';
@@ -14,16 +15,13 @@ const portalId = 'education' as const;
 const auth = createAuthApi(api);
 const accessRule = getPortalAccessRule(portalId);
 
-const navGroups = [{
-  id: 'campus',
-  title: 'Schools & Colleges',
-  items: [
-    { id: 'overview', label: 'Overview', href: '/' },
-    { id: 'institutions', label: 'Institutions', href: '/institutions' },
-    { id: 'students', label: 'Students', href: '/students' },
-    { id: 'academics', label: 'Academics & Courses', href: '/academics' },
-  ],
-}];
+const baseNavItems = [
+  { id: 'overview', label: 'Overview', href: '/' },
+  { id: 'institutions', label: 'Institutions', href: '/institutions' },
+  { id: 'students', label: 'Students', href: '/students' },
+  { id: 'academics', label: 'Academics & Courses', href: '/academics' },
+  { id: 'academy', label: 'Community Academy', href: '/academy' },
+];
 
 type Session = { status: 'loading' } | { status: 'signed-out' } | { status: 'ready'; user: StoredUser } | { status: 'error'; message: string };
 function errorMessage(error: unknown): string { return error instanceof Error ? error.message : 'Something went wrong. Please try again.'; }
@@ -44,7 +42,33 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
     setPathname(item.href);
   }
 
-  const activeItemId = pathname === '/institutions' ? 'institutions' : pathname === '/students' ? 'students' : pathname === '/academics' ? 'academics' : 'overview';
+  const roles = (user.roles?.length ? user.roles : user.role ? user.role.split(',') : []).map((r) => r.trim().toUpperCase().replace(/^ROLE_/, ''));
+  const canAdminAcademy = roles.some((r) => ['SUPER_ADMIN', 'ADMIN', 'COMMUNITY_ADMIN', 'SOCIETY_ADMIN', 'EDUCATION_ADMIN'].includes(r))
+    || (user.permissions?.some((p) => ['Manage Education', 'View Admin', 'Manage Communities'].includes(p)) ?? false);
+  const navGroups = [{
+    id: 'campus',
+    title: 'Schools, Colleges & Academy',
+    items: canAdminAcademy
+      ? [...baseNavItems, { id: 'academy-admin', label: 'Academy Governance', href: '/academy/admin' }]
+      : baseNavItems,
+  }];
+
+  const activeItemId = pathname === '/institutions'
+    ? 'institutions'
+    : pathname === '/students'
+      ? 'students'
+      : pathname === '/academics'
+        ? 'academics'
+        : pathname === '/academy/admin'
+          ? 'academy-admin'
+          : pathname.startsWith('/academy')
+            ? 'academy'
+            : 'overview';
+  const academyTab = pathname === '/academy/my-learning'
+    ? 'my-learning'
+    : pathname === '/academy/teaching'
+      ? 'teaching'
+      : 'catalog';
 
   return (
     <PortalAccessProvider
@@ -68,6 +92,17 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
           <EducationStudentsPage institutionId={selectedInstitutionId} />
         ) : activeItemId === 'academics' ? (
           <EducationAcademicsPage institutionId={selectedInstitutionId} />
+        ) : activeItemId === 'academy-admin' ? (
+          canAdminAcademy
+            ? <EducationAcademyAdminPage />
+            : <PageHeader title="Access unavailable" description="Administrator permission is required to govern Community Academy." />
+        ) : activeItemId === 'academy' ? (
+          <EducationAcademyPage
+            tab={academyTab}
+            onNavigate={(href) => navigate({ href })}
+            user={user}
+            canAdmin={canAdminAcademy}
+          />
         ) : (
           <>
             <PageHeader title={portalName} description="Unified web workspace for schools, colleges, faculty, students, and parents." />
@@ -85,6 +120,7 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
                   <Button size="sm" onClick={() => navigate({ href: '/institutions' })}>Manage institutions</Button>
                   <Button size="sm" variant="outline" onClick={() => navigate({ href: '/students' })}>Student directory</Button>
                   <Button size="sm" variant="outline" onClick={() => navigate({ href: '/academics' })}>Academics & courses</Button>
+                  <Button size="sm" variant="outline" onClick={() => navigate({ href: '/academy' })}>Community Academy</Button>
                 </div>
               </CardContent>
             </Card>
