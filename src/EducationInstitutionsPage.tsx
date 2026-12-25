@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { createHubApi } from '@manacommunityapp/api-sdk';
+import { createHubApi, type EduRecord } from '@manacommunityapp/api-sdk';
 import type { EducationInstitutionSummary } from '@manacommunityapp/types';
-import { Badge, Button, Card, CardContent, EmptyState, Input, NotificationBanner, PageHeader, Spinner } from '@manacommunityapp/ui-kit';
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Input, NotificationBanner, PageHeader, Spinner } from '@manacommunityapp/ui-kit';
 import { api } from './lib/api';
+import { eduApi, textOf } from './lib/edu';
 
 const hubApi = createHubApi(api);
 
@@ -14,6 +15,8 @@ export default function EducationInstitutionsPage({
   onSelect(id: number): void;
 }) {
   const [items, setItems] = useState<EducationInstitutionSummary[]>([]);
+  const [branches, setBranches] = useState<EduRecord[]>([]);
+  const [verifications, setVerifications] = useState<EduRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -24,14 +27,27 @@ export default function EducationInstitutionsPage({
   const [institutionType, setInstitutionType] = useState('SCHOOL');
   const [city, setCity] = useState('');
 
+  const [branchCode, setBranchCode] = useState('');
+  const [branchName, setBranchName] = useState('');
+  const [verificationNotes, setVerificationNotes] = useState('');
+
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       const list = await hubApi.getEducationInstitutions();
       setItems(list);
+      const effective = selectedId ?? (list.length > 0 ? list[0].id : null);
       if (list.length > 0 && selectedId === null) {
         onSelect(list[0].id);
+      }
+      if (effective) {
+        const [br, vf] = await Promise.allSettled([
+          eduApi.listResource(effective, 'branches'),
+          eduApi.listResource(effective, 'verification'),
+        ]);
+        if (br.status === 'fulfilled') setBranches(br.value);
+        if (vf.status === 'fulfilled') setVerifications(vf.value);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to load institutions.');
@@ -68,11 +84,46 @@ export default function EducationInstitutionsPage({
     }
   }
 
+  async function addBranch() {
+    if (!selectedId || !branchCode.trim() || !branchName.trim()) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      await eduApi.addBranch(selectedId, { code: branchCode.trim(), name: branchName.trim() });
+      setBranchCode('');
+      setBranchName('');
+      setNotice('Campus branch added.');
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not add campus branch.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function submitVerification() {
+    if (!selectedId) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      await eduApi.submitVerification(selectedId, { notes: verificationNotes.trim() || 'Submitted from Education Portal' });
+      setVerificationNotes('');
+      setNotice('Verification request submitted to Platform Super Admin.');
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not submit verification.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
         title="Schools & Colleges"
-        description="Manage registered schools, colleges, and campus institutions."
+        description="Manage registered schools, colleges, campus branches, and verification."
         actions={<Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>Refresh</Button>}
       />
       {error ? <NotificationBanner variant="error">{error}</NotificationBanner> : null}
@@ -117,6 +168,43 @@ export default function EducationInstitutionsPage({
           ))}
         </div>
       )}
+
+      {selectedId ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          <Card>
+            <CardHeader><CardTitle>Campus Branches (#{selectedId})</CardTitle></CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <div className="flex flex-wrap gap-2">
+                <Input placeholder="Branch code" value={branchCode} onChange={(e) => setBranchCode(e.target.value)} className="max-w-36" />
+                <Input placeholder="Branch name" value={branchName} onChange={(e) => setBranchName(e.target.value)} />
+                <Button size="sm" disabled={saving || !branchCode.trim() || !branchName.trim()} onClick={() => void addBranch()}>Add Branch</Button>
+              </div>
+              {branches.map((b, idx) => (
+                <div key={String(b.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
+                  <span>{textOf(b, 'name')}</span>
+                  <Badge>{textOf(b, 'code', 'status')}</Badge>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle>Institution Verification</CardTitle></CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <div className="flex gap-2">
+                <Input placeholder="Affiliation / verification notes" value={verificationNotes} onChange={(e) => setVerificationNotes(e.target.value)} />
+                <Button size="sm" disabled={saving} onClick={() => void submitVerification()}>Submit Verification</Button>
+              </div>
+              {verifications.length === 0 ? <p className="text-slate-500">No verification submissions yet.</p> : verifications.map((v, idx) => (
+                <div key={String(v.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
+                  <span>{textOf(v, 'notes', 'submitted_at')}</span>
+                  <Badge>{textOf(v, 'status')}</Badge>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
     </div>
   );
 }

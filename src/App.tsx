@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { getPortalAccessRule } from '@manacommunityapp/auth-sdk';
 import { PortalAccessProvider } from '@manacommunityapp/auth-sdk/react';
-import { createAuthApi, ManaApiError, type EducationModuleState, type StoredUser } from '@manacommunityapp/api-sdk';
-import { AppShell, Badge, Button, Card, CardContent, Input, NotificationBanner, PageHeader, Spinner, StatCard } from '@manacommunityapp/ui-kit';
+import { createAnalyticsHubApi, createAuthApi, ManaApiError, type EducationModuleState, type StoredUser } from '@manacommunityapp/api-sdk';
+import { AppShell, Badge, Button, Card, CardContent, Input, NotificationBanner, PageHeader, PortalAnalyticsHubView, Spinner, StatCard } from '@manacommunityapp/ui-kit';
 import { api } from './lib/api';
 import { eduApi } from './lib/edu';
 import EducationInstitutionsPage from './EducationInstitutionsPage';
@@ -23,6 +23,7 @@ import './index.css';
 const portalName = 'Mana Education Portal';
 const portalId = 'education' as const;
 const auth = createAuthApi(api);
+const analyticsApi = createAnalyticsHubApi(api);
 const accessRule = getPortalAccessRule(portalId);
 
 type Session = { status: 'loading' } | { status: 'signed-out' } | { status: 'ready'; user: StoredUser } | { status: 'error'; message: string };
@@ -121,6 +122,7 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
       id: 'governance',
       title: 'Governance & SaaS',
       items: [
+        { id: 'analytics', label: 'Analytics Hub', href: '/analytics' },
         { id: 'reports', label: 'Reports & Documents', href: '/reports' },
         { id: 'rbac', label: 'Roles & Permissions', href: '/rbac' },
         { id: 'integrations', label: 'Integrations & Recovery', href: '/integrations' },
@@ -156,7 +158,9 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
     '/academy/admin': 'academy-admin',
   };
 
-  const activeItemId = routeMap[pathname] ?? (pathname.startsWith('/academy') ? 'academy' : 'overview');
+  const activeItemId = pathname === '/analytics' || pathname.startsWith('/analytics/')
+    ? 'analytics'
+    : routeMap[pathname] ?? (pathname.startsWith('/academy') ? 'academy' : 'overview');
   const academyTab = pathname === '/academy/my-learning'
     ? 'my-learning'
     : pathname === '/academy/teaching'
@@ -214,6 +218,19 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
           <EducationEcosystemCareerPage institutionId={selectedInstitutionId} mode="ecosystem" />
         ) : activeItemId === 'career' ? (
           <EducationEcosystemCareerPage institutionId={selectedInstitutionId} mode="career" />
+        ) : activeItemId === 'analytics' ? (
+          <PortalAnalyticsHubView
+            client={analyticsApi}
+            pathname={pathname}
+            onNavigate={(href) => navigate({ href })}
+            title="Education & Personal Analytics"
+            description="Role-scoped School ERP metrics, admissions funnel, fee collections, and personal student/parent progress."
+            filterModules={(list) => {
+              const preferred = list.filter((m) => ['education-workspace', 'education', 'my-education', 'my-work'].includes(m.key));
+              return preferred.length > 0 ? preferred : list;
+            }}
+            resolveLink={(href) => href}
+          />
         ) : activeItemId === 'reports' ? (
           <EducationGovernancePage institutionId={selectedInstitutionId} mode="reports" />
         ) : activeItemId === 'rbac' ? (
