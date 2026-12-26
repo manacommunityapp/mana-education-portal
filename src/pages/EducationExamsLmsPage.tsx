@@ -20,6 +20,8 @@ export default function EducationExamsLmsPage({ institutionId, mode }: { institu
   const [selectedStudentId, setSelectedStudentId] = useState<number>(0);
 
   const [exams, setExams] = useState<EduRecord[]>([]);
+  const [certificates, setCertificates] = useState<EduRecord[]>([]);
+  const [timetable, setTimetable] = useState<EduRecord[]>([]);
   const [rubrics, setRubrics] = useState<EduRecord[]>([]);
   const [holistic, setHolistic] = useState<EduRecord[]>([]);
   const [reportCards, setReportCards] = useState<EduRecord[]>([]);
@@ -28,6 +30,8 @@ export default function EducationExamsLmsPage({ institutionId, mode }: { institu
   const [virtualClasses, setVirtualClasses] = useState<EduRecord[]>([]);
 
   const [examTitle, setExamTitle] = useState('');
+  const [marksValue, setMarksValue] = useState('85');
+  const [certType, setCertType] = useState('BONAFIDE');
   const [omrAnswers, setOmrAnswers] = useState('A,B,C,D');
   const [rubricCode, setRubricCode] = useState('');
   const [rubricTitle, setRubricTitle] = useState('');
@@ -71,12 +75,14 @@ export default function EducationExamsLmsPage({ institutionId, mode }: { institu
         eduApi.listHomework(institutionId, selectedSectionId).then(setHomework).catch(() => setHomework([])),
         eduApi.listQuizzes(institutionId, selectedSectionId).then(setQuizzes).catch(() => setQuizzes([])),
         eduApi.listVirtualClassrooms(institutionId, selectedSectionId).then(setVirtualClasses).catch(() => setVirtualClasses([])),
+        eduApi.listSectionTimetable(institutionId, selectedSectionId).then(setTimetable).catch(() => setTimetable([])),
       );
     }
     if (selectedStudentId > 0) {
       jobs.push(
         eduApi.listReportCards(institutionId, selectedStudentId).then(setReportCards).catch(() => setReportCards([])),
         eduApi.listStudentHolisticAssessments(institutionId, selectedStudentId).then(setHolistic).catch(() => setHolistic([])),
+        eduApi.listCertificates(institutionId, selectedStudentId).then(setCertificates).catch(() => setCertificates([])),
       );
     }
     await Promise.all(jobs);
@@ -156,10 +162,10 @@ export default function EducationExamsLmsPage({ institutionId, mode }: { institu
             </CardContent>
           </Card>
           <Card>
-            <CardHeader><CardTitle>OMR Batch Answer Key</CardTitle></CardHeader>
+            <CardHeader><CardTitle>OMR Batch Answer Key & Quick Marks</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap items-center gap-3 text-sm">
               <Input placeholder="Comma-separated answer key (e.g. A,B,C,D)" value={omrAnswers} onChange={(e) => setOmrAnswers(e.target.value)} className="max-w-md" />
-              <span className="text-xs text-slate-500">Used when clicking &ldquo;Evaluate OMR&rdquo; on any examination below.</span>
+              <Input type="number" placeholder="Marks" value={marksValue} onChange={(e) => setMarksValue(e.target.value)} className="max-w-28" />
             </CardContent>
           </Card>
           {exams.length === 0 ? <EmptyState title="No examinations in section" description="Schedule an exam above or choose another section." /> : exams.map((ex, idx) => {
@@ -177,6 +183,9 @@ export default function EducationExamsLmsPage({ institutionId, mode }: { institu
                       <>
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('Auto-assigned exam seating plan.', () => eduApi.autoAssignSeating(institutionId, exId))}>Auto-Assign Seating</Button>
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('Hall tickets generated.', () => eduApi.issueHallTicket(institutionId, exId, { studentId: selectedStudentId || undefined }))}>Issue Hall Ticket</Button>
+                        {selectedStudentId > 0 ? (
+                          <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(`Recorded ${marksValue} marks for student #${selectedStudentId}.`, () => eduApi.recordExamMarks(institutionId, exId, selectedStudentId, { marksObtained: Number(marksValue || 0) }))}>Record Marks ({marksValue})</Button>
+                        ) : null}
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('OMR batch evaluation completed.', () => eduApi.evaluateOmr(institutionId, exId, { answerKey: omrAnswers.split(',').map((a) => a.trim()).filter(Boolean), sheets: [] }))}>Evaluate OMR</Button>
                         <a className="rounded border border-slate-300 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50" href={`/api/education/institutions/${institutionId}/examinations/${exId}/seating/pdf`} target="_blank" rel="noreferrer">Seating PDF</a>
                         <a className="rounded border border-slate-300 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50" href={`/api/education/institutions/${institutionId}/examinations/${exId}/question-paper/pdf`} target="_blank" rel="noreferrer">Paper PDF</a>
@@ -192,9 +201,33 @@ export default function EducationExamsLmsPage({ institutionId, mode }: { institu
 
       {!loading && tab === 'reports' ? (
         <div className="space-y-4">
-          <Button size="sm" disabled={busy || !selectedStudentId} onClick={() => void run('Report card generated.', () => eduApi.generateReportCard(institutionId, selectedStudentId, { term: 'TERM_1' }))}>
-            Generate Report Card for Selected Student
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" disabled={busy || !selectedStudentId} onClick={() => void run('Report card generated.', () => eduApi.generateReportCard(institutionId, selectedStudentId, { term: 'TERM_1' }))}>
+              Generate Report Card for Selected Student
+            </Button>
+            <select className="rounded border border-slate-300 bg-white px-2 py-1.5 text-sm" value={certType} onChange={(e) => setCertType(e.target.value)}>
+              <option value="BONAFIDE">Bonafide Certificate</option>
+              <option value="TRANSFER">Transfer Certificate</option>
+              <option value="CHARACTER">Character Certificate</option>
+              <option value="MERIT">Merit Certificate</option>
+            </select>
+            <Button size="sm" variant="outline" disabled={busy || !selectedStudentId} onClick={() => void run(`${certType} certificate issued.`, () => eduApi.issueCertificate(institutionId, selectedStudentId, { certificateType: certType }))}>
+              Issue Certificate
+            </Button>
+          </div>
+          {certificates.length > 0 ? (
+            <Card>
+              <CardHeader><CardTitle>Issued Certificates ({certificates.length})</CardTitle></CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                {certificates.map((c, idx) => (
+                  <div key={String(c.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
+                    <span>{textOf(c, 'certificate_type', 'title')} · Token: {textOf(c, 'verification_token')}</span>
+                    <Badge variant="success">{textOf(c, 'status')}</Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
           {reportCards.length === 0 ? <EmptyState title="No report cards yet" description="Generate a report card for the selected student above." /> : reportCards.map((rc, idx) => {
             const rcId = Number(rc.id ?? 0);
             return (
@@ -299,6 +332,19 @@ export default function EducationExamsLmsPage({ institutionId, mode }: { institu
               <Badge>{textOf(h, 'due_date', 'dueDate', 'status')}</Badge>
             </CardContent></Card>
           ))}
+          {timetable.length > 0 ? (
+            <Card>
+              <CardHeader><CardTitle>Section Timetable ({timetable.length} periods)</CardTitle></CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                {timetable.slice(0, 12).map((tt, idx) => (
+                  <div key={String(tt.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
+                    <span>Day {textOf(tt, 'day_of_week', 'dayOfWeek')} · {textOf(tt, 'starts_at', 'start_time')}</span>
+                    <Badge>{textOf(tt, 'course_name', 'room')}</Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
         </div>
       ) : null}
 

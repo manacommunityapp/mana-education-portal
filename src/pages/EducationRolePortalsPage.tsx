@@ -239,7 +239,12 @@ export default function EducationRolePortalsPage({
                     <p className="font-medium">{textOf(n, 'title', 'subject')}</p>
                     <p className="text-xs text-slate-600">{textOf(n, 'message', 'body')}</p>
                   </div>
-                  <Badge>{textOf(n, 'status', 'category')}</Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge>{textOf(n, 'status', 'category')}</Badge>
+                    {Number(n.id) > 0 && !n.read_at ? (
+                      <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('Notification marked read.', () => eduApi.markEducationNotificationRead(Number(n.id)))}>Mark Read</Button>
+                    ) : null}
+                  </div>
                 </div>
               ))}
             </CardContent>

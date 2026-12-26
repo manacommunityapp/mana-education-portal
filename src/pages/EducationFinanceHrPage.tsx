@@ -30,6 +30,8 @@ export default function EducationFinanceHrPage({ institutionId, mode }: { instit
   const [expenseAmount, setExpenseAmount] = useState('');
   const [scholarshipName, setScholarshipName] = useState('');
   const [payrollPeriod, setPayrollPeriod] = useState(new Date().toISOString().slice(0, 7));
+  const [invoiceStudentId, setInvoiceStudentId] = useState('');
+  const [invoiceAmount, setInvoiceAmount] = useState('');
 
   const load = useCallback(async () => {
     if (!institutionId) return;
@@ -123,16 +125,29 @@ export default function EducationFinanceHrPage({ institutionId, mode }: { instit
 
       {!loading && tab === 'dues' ? (
         <div className="space-y-4">
-          <Button size="sm" disabled={busy} onClick={() => void run('Generated campus dues.', () => eduApi.generateCampusDues(institutionId, {}))}>Generate Campus Fee Dues</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" disabled={busy} onClick={() => void run('Generated campus dues.', () => eduApi.generateCampusDues(institutionId, {}))}>Generate Campus Fee Dues</Button>
+            <Input placeholder="Student ID" value={invoiceStudentId} onChange={(e) => setInvoiceStudentId(e.target.value)} className="max-w-28" />
+            <Input type="number" placeholder="Amount (INR)" value={invoiceAmount} onChange={(e) => setInvoiceAmount(e.target.value)} className="max-w-36" />
+            <Button size="sm" variant="outline" disabled={busy || !invoiceStudentId.trim() || !invoiceAmount} onClick={() => void run('Student invoice created.', async () => {
+              await eduApi.createStudentInvoice(institutionId, Number(invoiceStudentId), { amount: Number(invoiceAmount), description: 'Tuition Fee' });
+              setInvoiceStudentId(''); setInvoiceAmount('');
+            })}>Create Invoice</Button>
+          </div>
           {dues.length === 0 ? <EmptyState title="No pending dues" description="Generated student fee invoices appear here." /> : (
             <div className="grid gap-3 md:grid-cols-2">
               {dues.map((d, idx) => (
-                <Card key={String(d.id ?? idx)}><CardContent className="flex items-center justify-between p-4 text-sm">
+                <Card key={String(d.id ?? idx)}><CardContent className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
                   <div>
                     <p className="font-semibold">{textOf(d, 'studentName', 'student_name', 'feeTitle')}</p>
                     <p className="text-xs text-slate-500">Due: {textOf(d, 'dueDate', 'due_date')} · Status: {textOf(d, 'status')}</p>
                   </div>
-                  <Badge>INR {textOf(d, 'amount', 'dueAmount', 'balance_amount')}</Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge>INR {textOf(d, 'amount', 'dueAmount', 'balance_amount')}</Badge>
+                    {Number(d.id) > 0 && String(d.status ?? '').toUpperCase() !== 'PAID' ? (
+                      <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('Payment recorded.', () => eduApi.recordInvoicePayment(institutionId, Number(d.id), { amount: Number(d.balance_amount ?? d.dueAmount ?? d.amount ?? 0), method: 'MANUAL' }))}>Record Payment</Button>
+                    ) : null}
+                  </div>
                 </CardContent></Card>
               ))}
             </div>
@@ -247,9 +262,17 @@ export default function EducationFinanceHrPage({ institutionId, mode }: { instit
             </CardContent>
           </Card>
           {payrollRuns.map((pr, idx) => (
-            <Card key={String(pr.id ?? idx)}><CardContent className="flex items-center justify-between p-4 text-sm">
+            <Card key={String(pr.id ?? idx)}><CardContent className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
               <span>{textOf(pr, 'period_label', 'periodLabel', 'payroll_month')} · Total: INR {textOf(pr, 'total_net', 'totalAmount')}</span>
-              <Badge>{textOf(pr, 'status')}</Badge>
+              <div className="flex items-center gap-2">
+                <Badge>{textOf(pr, 'status')}</Badge>
+                {Number(pr.id) > 0 && String(pr.status ?? '').toUpperCase() === 'DRAFT' ? (
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('Payroll run approved.', () => eduApi.payrollRunAction(institutionId, Number(pr.id), 'approve'))}>Approve</Button>
+                ) : null}
+                {Number(pr.id) > 0 && String(pr.status ?? '').toUpperCase() === 'APPROVED' ? (
+                  <Button size="sm" disabled={busy} onClick={() => void run('Payroll run marked paid.', () => eduApi.payrollRunAction(institutionId, Number(pr.id), 'pay'))}>Mark Paid</Button>
+                ) : null}
+              </div>
             </CardContent></Card>
           ))}
         </div>

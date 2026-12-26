@@ -42,6 +42,11 @@ export default function EducationGovernancePage({
     admissionsOpen: true,
   });
   const [edusysUrl, setEdusysUrl] = useState('');
+  const [newMemberUserId, setNewMemberUserId] = useState('');
+  const [newMemberRole, setNewMemberRole] = useState('TEACHER');
+  const [roleUpdateUserId, setRoleUpdateUserId] = useState('');
+  const [roleUpdateCode, setRoleUpdateCode] = useState('TEACHER');
+  const [campusUpdateBranches, setCampusUpdateBranches] = useState('');
 
   const load = useCallback(async () => {
     if (!institutionId) return;
@@ -244,7 +249,26 @@ export default function EducationGovernancePage({
           <div className="grid gap-4 md:grid-cols-2">
             <Card>
               <CardHeader><CardTitle>Institution Staff & Campus Scopes ({members.length})</CardTitle></CardHeader>
-              <CardContent className="space-y-2 text-sm">
+              <CardContent className="space-y-3 text-sm">
+                <div className="flex flex-wrap gap-2 border-b pb-3">
+                  <Input placeholder="User ID" value={newMemberUserId} onChange={(e) => setNewMemberUserId(e.target.value)} className="max-w-28" />
+                  <select className="rounded border border-slate-300 bg-white px-2 py-1 text-xs" value={newMemberRole} onChange={(e) => setNewMemberRole(e.target.value)}>
+                    {['TEACHER', 'CLASS_TEACHER', 'PRINCIPAL', 'ADMIN', 'ACCOUNTANT', 'LIBRARIAN', 'WARDEN', 'TRANSPORT_MANAGER', 'NURSE', 'COUNSELLOR', 'HR_MANAGER', 'EXAM_CONTROLLER', 'ADMISSIONS_OFFICER'].map((r) => <option key={r} value={r}>{r}</option>)}
+                  </select>
+                  <Button size="sm" disabled={busy || !newMemberUserId.trim()} onClick={() => void run('Member added.', async () => {
+                    await eduApi.addMember(institutionId, { userId: Number(newMemberUserId), role: newMemberRole });
+                    setNewMemberUserId('');
+                  })}>Add Staff</Button>
+                </div>
+                <div className="flex flex-wrap gap-2 border-b pb-3">
+                  <Input placeholder="Member User ID" value={roleUpdateUserId} onChange={(e) => setRoleUpdateUserId(e.target.value)} className="max-w-32" />
+                  <select className="rounded border border-slate-300 bg-white px-2 py-1 text-xs" value={roleUpdateCode} onChange={(e) => setRoleUpdateCode(e.target.value)}>
+                    {['TEACHER', 'CLASS_TEACHER', 'PRINCIPAL', 'ADMIN', 'ACCOUNTANT', 'COORDINATOR', 'EXAM_CONTROLLER', 'ADMISSIONS_OFFICER', 'HR_MANAGER'].map((r) => <option key={r} value={r}>{r}</option>)}
+                  </select>
+                  <Button size="sm" variant="outline" disabled={busy || !roleUpdateUserId.trim()} onClick={() => void run('Member role assigned.', () => eduApi.assignMemberRoles(institutionId, Number(roleUpdateUserId), [roleUpdateCode]))}>Assign Role</Button>
+                  <Input placeholder="Branch IDs (1,2)" value={campusUpdateBranches} onChange={(e) => setCampusUpdateBranches(e.target.value)} className="max-w-32" />
+                  <Button size="sm" variant="outline" disabled={busy || !roleUpdateUserId.trim()} onClick={() => void run('Campus scope updated.', () => eduApi.setMemberCampuses(institutionId, Number(roleUpdateUserId), campusUpdateBranches.split(',').map((s) => Number(s.trim())).filter((n) => n > 0)))}>Set Campuses</Button>
+                </div>
                 {members.map((m, idx) => (
                   <div key={String(m.user_id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
                     <div>
