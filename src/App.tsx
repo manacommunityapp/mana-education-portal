@@ -5,6 +5,7 @@ import { createAnalyticsHubApi, createAuthApi, ManaApiError, type EducationModul
 import { AppShell, Badge, Button, Card, CardContent, Input, NotificationBanner, PageHeader, PortalAnalyticsHubView, Spinner, StatCard } from '@manacommunityapp/ui-kit';
 import { api } from './lib/api';
 import { eduApi } from './lib/edu';
+import { canAdminEducationAcademy, isEducationModuleEnabled, resolveAcademyTab, resolveEducationRoute } from './lib/eduHelpers';
 import EducationInstitutionsPage from './EducationInstitutionsPage';
 import EducationStudentsPage from './EducationStudentsPage';
 import EducationAcademicsPage from './EducationAcademicsPage';
@@ -57,14 +58,9 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
     setPathname(item.href);
   }
 
-  const isModuleEnabled = (code?: string) => {
-    if (!code || !moduleState) return true;
-    return moduleState.enabledModules.includes(code);
-  };
+  const isModuleEnabled = (code?: string) => isEducationModuleEnabled(code, moduleState?.enabledModules);
 
-  const roles = (user.roles?.length ? user.roles : user.role ? user.role.split(',') : []).map((r) => r.trim().toUpperCase().replace(/^ROLE_/, ''));
-  const canAdminAcademy = roles.some((r) => ['SUPER_ADMIN', 'ADMIN', 'COMMUNITY_ADMIN', 'SOCIETY_ADMIN', 'EDUCATION_ADMIN'].includes(r))
-    || (user.permissions?.some((p) => ['Manage Education', 'View Admin', 'Manage Communities'].includes(p)) ?? false);
+  const canAdminAcademy = canAdminEducationAcademy(user);
 
   const navGroups = [
     {
@@ -131,41 +127,8 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
     },
   ];
 
-  const routeMap: Record<string, string> = {
-    '/': 'overview',
-    '/teacher': 'teacher-portal',
-    '/parent': 'parent-portal',
-    '/student': 'student-portal',
-    '/institutions': 'institutions',
-    '/admissions': 'admissions',
-    '/students': 'students',
-    '/attendance': 'attendance',
-    '/academics': 'academics',
-    '/exams': 'exams',
-    '/lms': 'lms',
-    '/finance': 'finance',
-    '/hr': 'hr',
-    '/campus': 'campus-full',
-    '/welfare': 'welfare',
-    '/campus-ops': 'campus-ops',
-    '/communication': 'communication',
-    '/ecosystem': 'ecosystem',
-    '/career': 'career',
-    '/reports': 'reports',
-    '/rbac': 'rbac',
-    '/integrations': 'integrations',
-    '/settings': 'settings',
-    '/academy/admin': 'academy-admin',
-  };
-
-  const activeItemId = pathname === '/analytics' || pathname.startsWith('/analytics/')
-    ? 'analytics'
-    : routeMap[pathname] ?? (pathname.startsWith('/academy') ? 'academy' : 'overview');
-  const academyTab = pathname === '/academy/my-learning'
-    ? 'my-learning'
-    : pathname === '/academy/teaching'
-      ? 'teaching'
-      : 'catalog';
+  const activeItemId = resolveEducationRoute(pathname);
+  const academyTab = resolveAcademyTab(pathname);
 
   return (
     <PortalAccessProvider
