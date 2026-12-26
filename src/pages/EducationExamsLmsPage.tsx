@@ -28,6 +28,7 @@ export default function EducationExamsLmsPage({ institutionId, mode }: { institu
   const [virtualClasses, setVirtualClasses] = useState<EduRecord[]>([]);
 
   const [examTitle, setExamTitle] = useState('');
+  const [omrAnswers, setOmrAnswers] = useState('A,B,C,D');
   const [rubricCode, setRubricCode] = useState('');
   const [rubricTitle, setRubricTitle] = useState('');
   const [rubricDomain, setRubricDomain] = useState('COGNITIVE');
@@ -154,6 +155,13 @@ export default function EducationExamsLmsPage({ institutionId, mode }: { institu
               })}>Create Exam</Button>
             </CardContent>
           </Card>
+          <Card>
+            <CardHeader><CardTitle>OMR Batch Answer Key</CardTitle></CardHeader>
+            <CardContent className="flex flex-wrap items-center gap-3 text-sm">
+              <Input placeholder="Comma-separated answer key (e.g. A,B,C,D)" value={omrAnswers} onChange={(e) => setOmrAnswers(e.target.value)} className="max-w-md" />
+              <span className="text-xs text-slate-500">Used when clicking &ldquo;Evaluate OMR&rdquo; on any examination below.</span>
+            </CardContent>
+          </Card>
           {exams.length === 0 ? <EmptyState title="No examinations in section" description="Schedule an exam above or choose another section." /> : exams.map((ex, idx) => {
             const exId = Number(ex.id ?? 0);
             return (
@@ -169,6 +177,9 @@ export default function EducationExamsLmsPage({ institutionId, mode }: { institu
                       <>
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('Auto-assigned exam seating plan.', () => eduApi.autoAssignSeating(institutionId, exId))}>Auto-Assign Seating</Button>
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('Hall tickets generated.', () => eduApi.issueHallTicket(institutionId, exId, { studentId: selectedStudentId || undefined }))}>Issue Hall Ticket</Button>
+                        <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('OMR batch evaluation completed.', () => eduApi.evaluateOmr(institutionId, exId, { answerKey: omrAnswers.split(',').map((a) => a.trim()).filter(Boolean), sheets: [] }))}>Evaluate OMR</Button>
+                        <a className="rounded border border-slate-300 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50" href={`/api/education/institutions/${institutionId}/examinations/${exId}/seating/pdf`} target="_blank" rel="noreferrer">Seating PDF</a>
+                        <a className="rounded border border-slate-300 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50" href={`/api/education/institutions/${institutionId}/examinations/${exId}/question-paper/pdf`} target="_blank" rel="noreferrer">Paper PDF</a>
                       </>
                     ) : null}
                   </div>
@@ -199,6 +210,7 @@ export default function EducationExamsLmsPage({ institutionId, mode }: { institu
                       <>
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('Report card published.', () => eduApi.publishReportCard(institutionId, rcId))}>Publish</Button>
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('AI explanation generated.', () => eduApi.explainReportCard(institutionId, selectedStudentId, rcId))}>AI Explain</Button>
+                        <a className="rounded border border-slate-300 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50" href={`/api/education/institutions/${institutionId}/students/${selectedStudentId}/report-cards/${rcId}/pdf`} target="_blank" rel="noreferrer">PDF</a>
                       </>
                     ) : null}
                   </div>

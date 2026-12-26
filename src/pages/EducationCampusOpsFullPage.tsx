@@ -16,11 +16,16 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
 
   const [books, setBooks] = useState<EduRecord[]>([]);
   const [overdue, setOverdue] = useState<EduRecord[]>([]);
+  const [reservations, setReservations] = useState<EduRecord[]>([]);
+  const [fines, setFines] = useState<EduRecord[]>([]);
   const [hostelAllocations, setHostelAllocations] = useState<EduRecord[]>([]);
   const [hostelLeaves, setHostelLeaves] = useState<EduRecord[]>([]);
+  const [messMenu, setMessMenu] = useState<EduRecord[]>([]);
   const [routes, setRoutes] = useState<EduRecord[]>([]);
   const [buses, setBuses] = useState<EduRecord[]>([]);
+  const [boardingLogs, setBoardingLogs] = useState<EduRecord[]>([]);
   const [canteenItems, setCanteenItems] = useState<EduRecord[]>([]);
+  const [canteenOrders, setCanteenOrders] = useState<EduRecord[]>([]);
   const [vendors, setVendors] = useState<EduRecord[]>([]);
   const [purchaseRequests, setPurchaseRequests] = useState<EduRecord[]>([]);
   const [assets, setAssets] = useState<EduRecord[]>([]);
@@ -67,6 +72,11 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
         eduApi.getHouseLeaderboard(institutionId),
         eduApi.listPtmSlots(institutionId),
         eduApi.listComplaints(institutionId),
+        eduApi.listLibraryReservations(institutionId),
+        eduApi.listLibraryFines(institutionId),
+        eduApi.getHostelMessMenu(institutionId),
+        eduApi.listBoardingLogs(institutionId),
+        eduApi.listCanteenOrders(institutionId),
       ]);
       if (res[0].status === 'fulfilled') setBooks(res[0].value);
       if (res[1].status === 'fulfilled') setOverdue(res[1].value);
@@ -85,6 +95,11 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
       if (res[14].status === 'fulfilled') setLeaderboard(res[14].value);
       if (res[15].status === 'fulfilled') setPtmSlots(res[15].value);
       if (res[16].status === 'fulfilled') setComplaints(res[16].value);
+      if (res[17].status === 'fulfilled') setReservations(res[17].value);
+      if (res[18].status === 'fulfilled') setFines(res[18].value);
+      if (res[19].status === 'fulfilled') setMessMenu(res[19].value);
+      if (res[20].status === 'fulfilled') setBoardingLogs(res[20].value);
+      if (res[21].status === 'fulfilled') setCanteenOrders(res[21].value);
     } finally {
       setLoading(false);
     }
@@ -181,6 +196,30 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
               <Badge>Avail: {textOf(b, 'available_copies', 'availableCopies', 'total_copies')}</Badge>
             </CardContent></Card>
           ))}
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader><CardTitle>Reservations ({reservations.length})</CardTitle></CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                {reservations.length === 0 ? <p className="text-slate-500">No pending book reservations.</p> : reservations.map((r, idx) => (
+                  <div key={String(r.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
+                    <span>Book #{textOf(r, 'book_id')} · Student #{textOf(r, 'student_id')}</span>
+                    <Badge>{textOf(r, 'status')}</Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader><CardTitle>Library Fines ({fines.length})</CardTitle></CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                {fines.length === 0 ? <p className="text-slate-500">No open library fines.</p> : fines.map((f, idx) => (
+                  <div key={String(f.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
+                    <span>Student #{textOf(f, 'student_id')} · INR {textOf(f, 'amount')}</span>
+                    <Badge>{textOf(f, 'status')}</Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
         </div>
       ) : null}
 
@@ -204,6 +243,16 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
                 <div key={String(l.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
                   <span>Student #{textOf(l, 'student_id')} · {textOf(l, 'reason')}</span>
                   <Badge>{textOf(l, 'status')}</Badge>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+          <Card className="md:col-span-2">
+            <CardHeader><CardTitle>Weekly Hostel Mess Menu ({messMenu.length})</CardTitle></CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {messMenu.length === 0 ? <p className="text-slate-500">No mess menu items configured.</p> : messMenu.map((m, idx) => (
+                <div key={String(m.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
+                  <span>{textOf(m, 'day_of_week', 'day')} · {textOf(m, 'meal_type', 'meal')} — {textOf(m, 'menu_items', 'items')}</span>
                 </div>
               ))}
             </CardContent>
@@ -247,6 +296,17 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
               </CardContent>
             </Card>
           </div>
+          <Card>
+            <CardHeader><CardTitle>Student Boarding Logs ({boardingLogs.length})</CardTitle></CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {boardingLogs.length === 0 ? <p className="text-slate-500">No bus boarding events recorded yet.</p> : boardingLogs.slice(0, 10).map((log, idx) => (
+                <div key={String(log.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
+                  <span>Student #{textOf(log, 'student_id')} · Vehicle #{textOf(log, 'vehicle_id')}</span>
+                  <Badge>{textOf(log, 'event_type', 'status')}</Badge>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
         </div>
       ) : null}
 
@@ -270,6 +330,17 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
               <Badge>INR {textOf(ci, 'price')}</Badge>
             </CardContent></Card>
           ))}
+          <Card>
+            <CardHeader><CardTitle>Recent Canteen Orders ({canteenOrders.length})</CardTitle></CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {canteenOrders.length === 0 ? <p className="text-slate-500">No cashless canteen orders yet.</p> : canteenOrders.slice(0, 10).map((ord, idx) => (
+                <div key={String(ord.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
+                  <span>Order #{textOf(ord, 'id')} · Student #{textOf(ord, 'student_id')}</span>
+                  <Badge>{textOf(ord, 'status')} · INR {textOf(ord, 'total_amount', 'total')}</Badge>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
         </div>
       ) : null}
 

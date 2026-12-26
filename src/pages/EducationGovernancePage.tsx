@@ -26,6 +26,8 @@ export default function EducationGovernancePage({
   const [members, setMembers] = useState<EduRecord[]>([]);
   const [audit, setAudit] = useState<EduRecord[]>([]);
   const [edusys, setEdusys] = useState<EduRecord>({});
+  const [edusysRuns, setEdusysRuns] = useState<EduRecord[]>([]);
+  const [edusysDeadLetters, setEdusysDeadLetters] = useState<EduRecord[]>([]);
   const [recoveryItems, setRecoveryItems] = useState<EduRecord[]>([]);
   const [moduleState, setModuleState] = useState<EducationModuleState | null>(null);
   const [plans, setPlans] = useState<EduRecord[]>([]);
@@ -64,15 +66,19 @@ export default function EducationGovernancePage({
         if (mem.status === 'fulfilled') setMembers(mem.value);
         if (aud.status === 'fulfilled') setAudit(aud.value);
       } else if (mode === 'integrations') {
-        const [con, rec] = await Promise.allSettled([
+        const [con, rec, runs, dl] = await Promise.allSettled([
           eduApi.getEduSysConnector(institutionId),
           eduApi.listRecoveryBin(institutionId, 'ARCHIVED'),
+          eduApi.listEduSysRuns(institutionId),
+          eduApi.listEduSysDeadLetters(institutionId),
         ]);
         if (con.status === 'fulfilled') {
           setEdusys(con.value);
           setEdusysUrl(String(con.value.base_url ?? con.value.baseUrl ?? ''));
         }
         if (rec.status === 'fulfilled') setRecoveryItems(rec.value);
+        if (runs.status === 'fulfilled') setEdusysRuns(runs.value);
+        if (dl.status === 'fulfilled') setEdusysDeadLetters(dl.value);
       } else if (mode === 'settings') {
         const [mods, pl, br] = await Promise.allSettled([
           eduApi.getModules(institutionId),
@@ -278,6 +284,26 @@ export default function EducationGovernancePage({
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" disabled={busy || !edusysUrl.trim()} onClick={() => void run('Connector saved.', () => eduApi.saveEduSysConnector(institutionId, { baseUrl: edusysUrl.trim(), enabled: true }))}>Save Connector</Button>
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('Sync triggered.', () => eduApi.triggerEduSysSync(institutionId, {}))}>Run Sync Now</Button>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('Connector paused.', () => eduApi.pauseEduSysConnector(institutionId))}>Pause</Button>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('Connector resumed.', () => eduApi.resumeEduSysConnector(institutionId))}>Resume</Button>
+              </div>
+              <div className="space-y-2 border-t pt-3">
+                <p className="font-semibold text-xs uppercase tracking-wide text-slate-500">Sync Runs ({edusysRuns.length})</p>
+                {edusysRuns.length === 0 ? <p className="text-xs text-slate-500">No sync runs recorded yet.</p> : edusysRuns.slice(0, 6).map((r, idx) => (
+                  <div key={String(r.id ?? idx)} className="flex items-center justify-between rounded border p-2 text-xs">
+                    <span>Run #{textOf(r, 'id')} · {textOf(r, 'status')}</span>
+                    {Number(r.id) > 0 ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('Retried sync run.', () => eduApi.retryEduSysRun(institutionId, Number(r.id)))}>Retry</Button> : null}
+                  </div>
+                ))}
+              </div>
+              <div className="space-y-2 border-t pt-3">
+                <p className="font-semibold text-xs uppercase tracking-wide text-slate-500">Dead Letters ({edusysDeadLetters.length})</p>
+                {edusysDeadLetters.length === 0 ? <p className="text-xs text-slate-500">Zero failed dead-letter items.</p> : edusysDeadLetters.slice(0, 6).map((d, idx) => (
+                  <div key={String(d.id ?? idx)} className="flex items-center justify-between rounded border p-2 text-xs">
+                    <span>Item #{textOf(d, 'id')} · {textOf(d, 'error_message', 'status')}</span>
+                    {Number(d.id) > 0 ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('Dead letter resolved.', () => eduApi.resolveEduSysDeadLetter(institutionId, Number(d.id)))}>Resolve</Button> : null}
+                  </div>
+                ))}
               </div>
             </CardContent>
           </Card>
