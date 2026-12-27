@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { getPortalAccessRule } from '@manacommunityapp/auth-sdk';
 import { PortalAccessProvider } from '@manacommunityapp/auth-sdk/react';
 import { createAnalyticsHubApi, createAuthApi, createMyAccessApi, ManaApiError, type EducationModuleState, type StoredUser } from '@manacommunityapp/api-sdk';
-import { AppShell, Badge, Button, Card, CardContent, Input, MyAccessView, NotificationBanner, PageHeader, PortalAnalyticsHubView, Spinner, StatCard } from '@manacommunityapp/ui-kit';
+import { AppShell, Badge, Button, Card, CardContent, Input, MyAccessView, NotificationBanner, PageHeader, PortalAnalyticsHubView, Spinner, StatCard, UserProfileMenu } from '@manacommunityapp/ui-kit';
 import { api } from './lib/api';
 import { eduApi } from './lib/edu';
 import { canAdminEducationAcademy, isEducationModuleEnabled, resolveAcademyTab, resolveEducationRoute } from './lib/eduHelpers';
@@ -140,16 +140,24 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
       denied={(decision) => <main className="mx-auto grid min-h-screen max-w-xl place-items-center p-6"><Card><CardContent className="space-y-4 p-6"><PageHeader title="Education workspace unavailable" description={decision.message} />{decision.reason === 'role_or_permission_required' ? <MyAccessView client={myAccess} /> : null}<Button variant="outline" onClick={onLogout} disabled={busy}>Sign out</Button></CardContent></Card></main>}
     >
       <AppShell
-        brand={<span className="font-bold text-emerald-700">Mana</span>}
+        brand={<span className="font-bold tracking-tight text-white">Mana</span>}
         portalName={portalName}
+        sidebarVariant="brand"
         activeItemId={activeItemId}
         navGroups={navGroups}
         onNavigate={navigate}
         headerActions={
-          <div className="flex items-center gap-2">
-            {moduleState ? <Badge variant="success">{moduleState.planCode} · {moduleState.enabledModules.length} modules</Badge> : <Badge variant="success">Education workspace</Badge>}
-            <Button variant="outline" size="sm" onClick={onLogout} disabled={busy}>Sign out</Button>
-          </div>
+          moduleState ? <Badge variant="success">{moduleState.planCode} · {moduleState.enabledModules.length} modules</Badge> : <Badge variant="success">Education workspace</Badge>
+        }
+        userMenu={
+          <UserProfileMenu
+            name={user.fullName || user.email || String(user.userId)}
+            email={user.email}
+            roleLabel={user.role || 'Education'}
+            contextLabel={selectedInstitutionId ? `Institution #${selectedInstitutionId}` : (user.communityName || 'Education workspace')}
+            onLogout={onLogout}
+            busy={busy}
+          />
         }
       >
         {activeItemId === 'institutions' ? (
