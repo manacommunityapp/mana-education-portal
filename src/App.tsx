@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { getPortalAccessRule } from '@manacommunityapp/auth-sdk';
 import { PortalAccessProvider } from '@manacommunityapp/auth-sdk/react';
 import { createAnalyticsHubApi, createAuthApi, createMyAccessApi, ManaApiError, type EducationModuleState, type StoredUser } from '@manacommunityapp/api-sdk';
-import { AppShell, Badge, Button, Card, CardContent, Input, MyAccessView, NotificationBanner, PageHeader, PortalAnalyticsHubView, Spinner, StatCard, UserProfileMenu } from '@manacommunityapp/ui-kit';
+import { AppShell, AuthPanel, Badge, Button, Card, CardContent, MyAccessView, NotificationBanner, PageHeader, PortalAnalyticsHubView, Spinner, StatCard, UserProfileMenu } from '@manacommunityapp/ui-kit';
 import { api } from './lib/api';
 import { eduApi } from './lib/edu';
 import { canAdminEducationAcademy, isEducationModuleEnabled, resolveAcademyTab, resolveEducationRoute } from './lib/eduHelpers';
@@ -311,19 +311,12 @@ export default function App() {
   if (session.status === 'error') return <main className="mx-auto grid min-h-screen max-w-xl place-items-center p-6"><Card><CardContent className="space-y-4 p-6"><PageHeader title="Could not verify your session" description={session.message} /><Button onClick={() => window.location.reload()}>Try again</Button></CardContent></Card></main>;
   if (session.status === 'signed-out') {
     return (
-      <main className="mx-auto grid min-h-screen max-w-md place-items-center p-6">
-        <Card className="w-full">
-          <CardContent className="space-y-5 p-6">
-            <PageHeader title="Sign in to Mana" description="Use your Mana account to open the Schools & Colleges portal." />
-            <form className="space-y-4" onSubmit={handleLogin}>
-              <label className="block space-y-1.5 text-sm font-medium">Email or mobile number<Input autoComplete="username" required value={identifier} onChange={(e) => setIdentifier(e.target.value)} /></label>
-              <label className="block space-y-1.5 text-sm font-medium">Password<Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-              {error ? <NotificationBanner variant="error">{error}</NotificationBanner> : null}
-              <Button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
-            </form>
-          </CardContent>
-        </Card>
-      </main>
+      <AuthPanel
+        description="Use your Mana account to open the Schools & Colleges portal."
+        auth={auth}
+        signUpNote="New accounts start as standard Mana members. After signing in, submit an access request or ask your school administrator to assign your role."
+        onAuthenticated={async () => { setSession({ status: 'ready', user: await auth.getMe() }); }}
+      />
     );
   }
 

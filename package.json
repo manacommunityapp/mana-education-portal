@@ -11,11 +11,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@manacommunityapp/api-sdk": "^0.1.19",
-    "@manacommunityapp/auth-sdk": "^0.1.4",
+    "@manacommunityapp/api-sdk": "^0.1.20",
+    "@manacommunityapp/auth-sdk": "^0.1.6",
     "@manacommunityapp/config": "^0.1.2",
-    "@manacommunityapp/types": "^0.1.7",
-    "@manacommunityapp/ui-kit": "^0.1.15",
+    "@manacommunityapp/types": "^0.1.8",
+    "@manacommunityapp/ui-kit": "^0.1.16",
     "react": "^19.2.5",
     "react-dom": "^19.2.5"
   },
