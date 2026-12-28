@@ -15,9 +15,8 @@ function textOf(row: PortalRecord, ...keys: string[]): string {
 }
 
 export default function EducationCampusOpsPage({ institutionId }: { institutionId: number | null }) {
-  const effectiveId = institutionId ?? 1;
   const [tab, setTab] = useState<CampusTab>('finance');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ variant: 'success' | 'error'; text: string } | null>(null);
 
@@ -33,14 +32,15 @@ export default function EducationCampusOpsPage({ institutionId }: { institutionI
   const [ptmDate, setPtmDate] = useState('');
 
   const loadAll = useCallback(async () => {
+    if (!institutionId) return;
     setLoading(true);
     try {
       const res = await Promise.allSettled([
-        ext.listEducationFinanceDues(effectiveId),
-        ext.getEducationFinanceSummary(effectiveId),
-        ext.listEducationDisciplineIncidents(effectiveId),
-        ext.listEducationPtmSlots(effectiveId),
-        ext.listEducationComplaints(effectiveId),
+        ext.listEducationFinanceDues(institutionId),
+        ext.getEducationFinanceSummary(institutionId),
+        ext.listEducationDisciplineIncidents(institutionId),
+        ext.listEducationPtmSlots(institutionId),
+        ext.listEducationComplaints(institutionId),
         ext.listSchoolBuses(),
         ext.listSchoolBusRoutes(),
       ]);
@@ -54,7 +54,7 @@ export default function EducationCampusOpsPage({ institutionId }: { institutionI
     } finally {
       setLoading(false);
     }
-  }, [effectiveId]);
+  }, [institutionId]);
 
   useEffect(() => { void loadAll(); }, [loadAll]);
 
@@ -72,10 +72,14 @@ export default function EducationCampusOpsPage({ institutionId }: { institutionI
     }
   }
 
+  if (!institutionId) {
+    return <EmptyState title="Select an institution first" description="Choose a school or college under Institutions first." />;
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Campus Fees, Discipline, PTM & School Transport (#${effectiveId})`}
+        title={`Campus Fees, Discipline, PTM & School Transport (#${institutionId})`}
         description="Manage student fee dues & billing runs, behavioral incidents, parent-teacher meeting slots, campus complaints, and school bus fleet."
       />
 
@@ -105,7 +109,7 @@ export default function EducationCampusOpsPage({ institutionId }: { institutionI
 
       {!loading && tab === 'finance' && (
         <div className="space-y-4">
-          <Button disabled={busy} onClick={() => void runAction('Generated monthly campus dues.', () => ext.generateEducationCampusDues(effectiveId, {}))}>
+          <Button disabled={busy} onClick={() => void runAction('Generated monthly campus dues.', () => ext.generateEducationCampusDues(institutionId, {}))}>
             Generate Campus Fee Dues
           </Button>
           <div className="grid gap-3 md:grid-cols-2">
@@ -126,7 +130,7 @@ export default function EducationCampusOpsPage({ institutionId }: { institutionI
             <CardContent className="flex flex-wrap gap-3">
               <Input placeholder="Incident summary" value={incidentNote} onChange={(e) => setIncidentNote(e.target.value)} className="max-w-md" />
               <Button disabled={busy || !incidentNote.trim()} onClick={() => void runAction('Incident recorded.', async () => {
-                await ext.createEducationDisciplineIncident(effectiveId, { description: incidentNote.trim(), severity: 'LOW' });
+                await ext.createEducationDisciplineIncident(institutionId, { description: incidentNote.trim(), severity: 'LOW' });
                 setIncidentNote('');
               })}>Record Incident</Button>
             </CardContent>
@@ -150,7 +154,7 @@ export default function EducationCampusOpsPage({ institutionId }: { institutionI
               <div className="flex gap-2">
                 <Input placeholder="Slot label (e.g. Sat 10:00 AM)" value={ptmDate} onChange={(e) => setPtmDate(e.target.value)} />
                 <Button disabled={busy || !ptmDate.trim()} onClick={() => void runAction('PTM slot created.', async () => {
-                  await ext.createEducationPtmSlot(effectiveId, { slotTime: ptmDate.trim() });
+                  await ext.createEducationPtmSlot(institutionId, { slotTime: ptmDate.trim() });
                   setPtmDate('');
                 })}>Publish Slot</Button>
               </div>
