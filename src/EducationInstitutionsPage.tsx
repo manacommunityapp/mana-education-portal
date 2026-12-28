@@ -10,9 +10,11 @@ const hubApi = createHubApi(api);
 export default function EducationInstitutionsPage({
   selectedId,
   onSelect,
+  canManage = true,
 }: {
   selectedId: number | null;
   onSelect(id: number): void;
+  canManage?: boolean;
 }) {
   const [items, setItems] = useState<EducationInstitutionSummary[]>([]);
   const [branches, setBranches] = useState<EduRecord[]>([]);
@@ -44,7 +46,7 @@ export default function EducationInstitutionsPage({
       if (effective) {
         const [br, vf] = await Promise.allSettled([
           eduApi.listResource(effective, 'branches'),
-          eduApi.listResource(effective, 'verification'),
+          canManage ? eduApi.listResource(effective, 'verification') : Promise.resolve([]),
         ]);
         if (br.status === 'fulfilled') setBranches(br.value);
         if (vf.status === 'fulfilled') setVerifications(vf.value);
@@ -54,7 +56,7 @@ export default function EducationInstitutionsPage({
     } finally {
       setLoading(false);
     }
-  }, [selectedId, onSelect]);
+  }, [selectedId, onSelect, canManage]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -129,27 +131,29 @@ export default function EducationInstitutionsPage({
       {error ? <NotificationBanner variant="error">{error}</NotificationBanner> : null}
       {notice ? <NotificationBanner variant="success">{notice}</NotificationBanner> : null}
 
-      <Card>
-        <CardContent className="space-y-3 p-5">
-          <h2 className="font-semibold">Register school or college</h2>
-          <form className="grid gap-3 sm:grid-cols-2" onSubmit={createInstitution}>
-            <Input required placeholder="Institution name" value={name} onChange={(e) => setName(e.target.value)} />
-            <Input required placeholder="Institution code (e.g. MANA-HS-01)" value={code} onChange={(e) => setCode(e.target.value)} />
-            <select className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" value={institutionType} onChange={(e) => setInstitutionType(e.target.value)}>
-              <option value="SCHOOL">School</option>
-              <option value="COLLEGE">College</option>
-              <option value="UNIVERSITY">University</option>
-            </select>
-            <Input placeholder="City" value={city} onChange={(e) => setCity(e.target.value)} />
-            <div className="sm:col-span-2">
-              <Button type="submit" size="sm" disabled={saving}>{saving ? 'Saving…' : 'Create institution'}</Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+      {canManage ? (
+        <Card>
+          <CardContent className="space-y-3 p-5">
+            <h2 className="font-semibold">Register school or college</h2>
+            <form className="grid gap-3 sm:grid-cols-2" onSubmit={createInstitution}>
+              <Input required placeholder="Institution name" value={name} onChange={(e) => setName(e.target.value)} />
+              <Input required placeholder="Institution code (e.g. MANA-HS-01)" value={code} onChange={(e) => setCode(e.target.value)} />
+              <select className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" value={institutionType} onChange={(e) => setInstitutionType(e.target.value)}>
+                <option value="SCHOOL">School</option>
+                <option value="COLLEGE">College</option>
+                <option value="UNIVERSITY">University</option>
+              </select>
+              <Input placeholder="City" value={city} onChange={(e) => setCity(e.target.value)} />
+              <div className="sm:col-span-2">
+                <Button type="submit" size="sm" disabled={saving}>{saving ? 'Saving…' : 'Create institution'}</Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {loading ? <div className="grid min-h-36 place-items-center"><Spinner label="Loading institutions" /></div> : items.length === 0 ? (
-        <EmptyState title="No institutions yet" description="Register a school or college above to begin." />
+        <EmptyState title="No institutions yet" description={canManage ? 'Register a school or college above to begin.' : 'Ask a school administrator to assign you to an institution.'} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {items.map((inst) => (
@@ -174,11 +178,13 @@ export default function EducationInstitutionsPage({
           <Card>
             <CardHeader><CardTitle>Campus Branches (#{selectedId})</CardTitle></CardHeader>
             <CardContent className="space-y-3 text-sm">
-              <div className="flex flex-wrap gap-2">
-                <Input placeholder="Branch code" value={branchCode} onChange={(e) => setBranchCode(e.target.value)} className="max-w-36" />
-                <Input placeholder="Branch name" value={branchName} onChange={(e) => setBranchName(e.target.value)} />
-                <Button size="sm" disabled={saving || !branchCode.trim() || !branchName.trim()} onClick={() => void addBranch()}>Add Branch</Button>
-              </div>
+              {canManage ? (
+                <div className="flex flex-wrap gap-2">
+                  <Input placeholder="Branch code" value={branchCode} onChange={(e) => setBranchCode(e.target.value)} className="max-w-36" />
+                  <Input placeholder="Branch name" value={branchName} onChange={(e) => setBranchName(e.target.value)} />
+                  <Button size="sm" disabled={saving || !branchCode.trim() || !branchName.trim()} onClick={() => void addBranch()}>Add Branch</Button>
+                </div>
+              ) : null}
               {branches.map((b, idx) => (
                 <div key={String(b.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
                   <span>{textOf(b, 'name')}</span>
@@ -188,21 +194,23 @@ export default function EducationInstitutionsPage({
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader><CardTitle>Institution Verification</CardTitle></CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <div className="flex gap-2">
-                <Input placeholder="Affiliation / verification notes" value={verificationNotes} onChange={(e) => setVerificationNotes(e.target.value)} />
-                <Button size="sm" disabled={saving} onClick={() => void submitVerification()}>Submit Verification</Button>
-              </div>
-              {verifications.length === 0 ? <p className="text-slate-500">No verification submissions yet.</p> : verifications.map((v, idx) => (
-                <div key={String(v.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
-                  <span>{textOf(v, 'notes', 'submitted_at')}</span>
-                  <Badge>{textOf(v, 'status')}</Badge>
+          {canManage ? (
+            <Card>
+              <CardHeader><CardTitle>Institution Verification</CardTitle></CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <div className="flex gap-2">
+                  <Input placeholder="Affiliation / verification notes" value={verificationNotes} onChange={(e) => setVerificationNotes(e.target.value)} />
+                  <Button size="sm" disabled={saving} onClick={() => void submitVerification()}>Submit Verification</Button>
                 </div>
-              ))}
-            </CardContent>
-          </Card>
+                {verifications.length === 0 ? <p className="text-slate-500">No verification submissions yet.</p> : verifications.map((v, idx) => (
+                  <div key={String(v.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
+                    <span>{textOf(v, 'notes', 'submitted_at')}</span>
+                    <Badge>{textOf(v, 'status')}</Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
         </div>
       ) : null}
     </div>

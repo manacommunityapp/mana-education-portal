@@ -72,9 +72,52 @@ export function isEducationModuleEnabled(code: string | undefined, enabledModule
 // Community Academy is society-wide governance, so school-scoped roles (EDUCATION_ADMIN, PRINCIPAL)
 // and 'Manage Education' permission must not unlock /academy/admin.
 const ACADEMY_ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN', 'COMMUNITY_ADMIN'];
+const EDUCATION_ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN', 'COMMUNITY_ADMIN', 'EDUCATION_ADMIN', 'PRINCIPAL'];
 
-export function canAdminEducationAcademy(user: { role?: string | null; roles?: readonly string[] | null; permissions?: readonly string[] | null }): boolean {
+const TEACHER_ALLOWED_ITEMS = new Set([
+  'overview', 'teacher-portal', 'institutions', 'attendance', 'academics',
+  'exams', 'lms', 'welfare', 'communication', 'academy', 'analytics',
+]);
+const ACCOUNTANT_ALLOWED_ITEMS = new Set([
+  'overview', 'institutions', 'finance', 'hr', 'reports', 'academy', 'analytics',
+]);
+const PARENT_ALLOWED_ITEMS = new Set(['overview', 'parent-portal', 'academy', 'analytics']);
+const STUDENT_ALLOWED_ITEMS = new Set(['overview', 'student-portal', 'academy', 'analytics']);
+const VIEWER_FALLBACK_ITEMS = new Set(['overview', 'academy', 'analytics']);
+
+export type EduAccessSubject = {
+  role?: string | null;
+  roles?: readonly string[] | null;
+  permissions?: readonly string[] | null;
+};
+
+function normalizedRoles(user: EduAccessSubject): string[] {
   const rawRoles = user.roles?.length ? user.roles : user.role ? user.role.split(',') : [];
-  const normalized = rawRoles.map((r) => r.trim().toUpperCase().replace(/^ROLE_/, ''));
-  return normalized.some((r) => ACADEMY_ADMIN_ROLES.includes(r));
+  return rawRoles.map((r) => r.trim().toUpperCase().replace(/^ROLE_/, '')).filter(Boolean);
+}
+
+export function canAdminEducationAcademy(user: EduAccessSubject): boolean {
+  return normalizedRoles(user).some((r) => ACADEMY_ADMIN_ROLES.includes(r));
+}
+
+export function canManageEducationInstitutions(user: EduAccessSubject): boolean {
+  const roles = normalizedRoles(user);
+  if (roles.some((r) => EDUCATION_ADMIN_ROLES.includes(r))) return true;
+  return (user.permissions ?? []).some((p) => p.trim().toLowerCase() === 'manage education');
+}
+
+export function canAccessEducationItem(user: EduAccessSubject, itemId: string): boolean {
+  if (itemId === 'academy-admin') return canAdminEducationAcademy(user);
+  if (itemId === 'overview') return true;
+  if (canManageEducationInstitutions(user)) return true;
+
+  const roles = normalizedRoles(user);
+  const allowed = new Set<string>();
+  if (roles.includes('TEACHER')) TEACHER_ALLOWED_ITEMS.forEach((id) => allowed.add(id));
+  if (roles.includes('ACCOUNTANT')) ACCOUNTANT_ALLOWED_ITEMS.forEach((id) => allowed.add(id));
+  if (roles.includes('PARENT')) PARENT_ALLOWED_ITEMS.forEach((id) => allowed.add(id));
+  if (roles.includes('STUDENT')) STUDENT_ALLOWED_ITEMS.forEach((id) => allowed.add(id));
+
+  if (allowed.size === 0) return VIEWER_FALLBACK_ITEMS.has(itemId);
+  return allowed.has(itemId);
 }

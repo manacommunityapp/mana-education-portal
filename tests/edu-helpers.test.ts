@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  canAccessEducationItem,
   canAdminEducationAcademy,
+  canManageEducationInstitutions,
   errorText,
   isEducationModuleEnabled,
   numOf,
@@ -57,5 +59,39 @@ describe('education routing, modules, and RBAC', () => {
     assert.equal(canAdminEducationAcademy({ role: 'PRINCIPAL', permissions: ['Manage Education'] }), false);
     assert.equal(canAdminEducationAcademy({ roles: ['USER'], permissions: ['Manage Education'] }), false);
     assert.equal(canAdminEducationAcademy({ roles: ['STUDENT', 'PARENT'], permissions: ['View Courses'] }), false);
+  });
+
+  it('scopes School ERP workspaces cleanly for TEACHER, ACCOUNTANT, PARENT, and STUDENT', () => {
+    const teacher = { roles: ['TEACHER', 'USER'] };
+    const parent = { roles: ['PARENT', 'USER'] };
+    const student = { roles: ['STUDENT', 'USER'] };
+    const accountant = { roles: ['ACCOUNTANT', 'USER'] };
+    const principal = { roles: ['PRINCIPAL', 'USER'] };
+
+    assert.equal(canManageEducationInstitutions(teacher), false);
+    assert.equal(canManageEducationInstitutions(parent), false);
+    assert.equal(canManageEducationInstitutions(student), false);
+    assert.equal(canManageEducationInstitutions(principal), true);
+
+    assert.equal(canAccessEducationItem(teacher, 'teacher-portal'), true);
+    assert.equal(canAccessEducationItem(teacher, 'academics'), true);
+    assert.equal(canAccessEducationItem(teacher, 'finance'), false);
+    assert.equal(canAccessEducationItem(teacher, 'rbac'), false);
+    assert.equal(canAccessEducationItem(teacher, 'parent-portal'), false);
+
+    assert.equal(canAccessEducationItem(parent, 'parent-portal'), true);
+    assert.equal(canAccessEducationItem(parent, 'analytics'), true);
+    assert.equal(canAccessEducationItem(parent, 'teacher-portal'), false);
+    assert.equal(canAccessEducationItem(parent, 'institutions'), false);
+    assert.equal(canAccessEducationItem(parent, 'finance'), false);
+
+    assert.equal(canAccessEducationItem(student, 'student-portal'), true);
+    assert.equal(canAccessEducationItem(student, 'academy'), true);
+    assert.equal(canAccessEducationItem(student, 'parent-portal'), false);
+    assert.equal(canAccessEducationItem(student, 'admissions'), false);
+
+    assert.equal(canAccessEducationItem(accountant, 'finance'), true);
+    assert.equal(canAccessEducationItem(accountant, 'hr'), true);
+    assert.equal(canAccessEducationItem(accountant, 'admissions'), false);
   });
 });

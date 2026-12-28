@@ -5,7 +5,7 @@ import { createAnalyticsHubApi, createAuthApi, createMyAccessApi, ManaApiError, 
 import { AppShell, AuthPanel, Badge, Button, Card, CardContent, MyAccessView, NotificationBanner, PageHeader, PortalAnalyticsHubView, Spinner, StatCard, UserProfileMenu } from '@manacommunityapp/ui-kit';
 import { api, onUnauthorized } from './lib/api';
 import { eduApi } from './lib/edu';
-import { canAdminEducationAcademy, isEducationModuleEnabled, resolveAcademyTab, resolveEducationRoute } from './lib/eduHelpers';
+import { canAccessEducationItem, canAdminEducationAcademy, canManageEducationInstitutions, isEducationModuleEnabled, resolveAcademyTab, resolveEducationRoute } from './lib/eduHelpers';
 import EducationInstitutionsPage from './EducationInstitutionsPage';
 import EducationStudentsPage from './EducationStudentsPage';
 import EducationAcademicsPage from './EducationAcademicsPage';
@@ -62,8 +62,9 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
   const isModuleEnabled = (code?: string) => isEducationModuleEnabled(code, moduleState?.enabledModules);
 
   const canAdminAcademy = canAdminEducationAcademy(user);
+  const canManageInstitutions = canManageEducationInstitutions(user);
 
-  const navGroups = [
+  const rawNavGroups = [
     {
       id: 'portals',
       title: 'Role Workspaces',
@@ -128,7 +129,12 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
     },
   ];
 
+  const navGroups = rawNavGroups
+    .map((group) => ({ ...group, items: group.items.filter((item) => canAccessEducationItem(user, item.id)) }))
+    .filter((group) => group.items.length > 0);
+
   const activeItemId = resolveEducationRoute(pathname);
+  const canAccessActive = canAccessEducationItem(user, activeItemId);
   const academyTab = resolveAcademyTab(pathname);
 
   return (
@@ -160,8 +166,12 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
           />
         }
       >
-        {activeItemId === 'institutions' ? (
-          <EducationInstitutionsPage selectedId={selectedInstitutionId} onSelect={setSelectedInstitutionId} />
+        {activeItemId === 'academy-admin' && !canAdminAcademy ? (
+          <PageHeader title="Access unavailable" description="Administrator permission is required to govern Community Academy." />
+        ) : !canAccessActive ? (
+          <PageHeader title="Access unavailable" description="Your current education role does not have access to this workspace." />
+        ) : activeItemId === 'institutions' ? (
+          <EducationInstitutionsPage selectedId={selectedInstitutionId} onSelect={setSelectedInstitutionId} canManage={canManageInstitutions} />
         ) : activeItemId === 'admissions' ? (
           <EducationAdmissionsPage institutionId={selectedInstitutionId} />
         ) : activeItemId === 'students' ? (
@@ -242,20 +252,34 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
                 <h2 className="font-semibold">School ERP Launchpad</h2>
                 <p className="text-sm text-slate-600">Select or register a school/college under Institutions, manage admissions & students, run exams, LMS, fees, campus operations, and configure dynamic SaaS modules & white-label microsites.</p>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" onClick={() => navigate({ href: '/institutions' })}>Manage institutions</Button>
-                  <Button size="sm" variant="outline" onClick={() => navigate({ href: '/admissions' })}>Admissions CRM</Button>
-                  <Button size="sm" variant="outline" onClick={() => navigate({ href: '/students' })}>Student directory</Button>
-                  <Button size="sm" variant="outline" onClick={() => navigate({ href: '/academics' })}>Academics & courses</Button>
-                  <Button size="sm" variant="outline" onClick={() => navigate({ href: '/exams' })}>Exams & Holistic Cards</Button>
-                  <Button size="sm" variant="outline" onClick={() => navigate({ href: '/finance' })}>Fees & Finance</Button>
-                  <Button size="sm" variant="outline" onClick={() => navigate({ href: '/rbac' })}>Roles & Permissions</Button>
-                  <Button size="sm" variant="outline" onClick={() => navigate({ href: '/settings' })}>Modules & Branding</Button>
-                  <Button size="sm" variant="outline" onClick={() => navigate({ href: '/academy' })}>Community Academy</Button>
-                </div>
-                <div className="flex flex-wrap gap-2 border-t pt-3">
-                  <Button size="sm" variant="outline" onClick={() => navigate({ href: '/teacher' })}>Open Teacher Portal</Button>
-                  <Button size="sm" variant="outline" onClick={() => navigate({ href: '/parent' })}>Open Parent Portal</Button>
-                  <Button size="sm" variant="outline" onClick={() => navigate({ href: '/student' })}>Open Student Portal</Button>
+                  {(
+                    [
+                      ['institutions', 'Manage institutions', 'primary'],
+                      ['admissions', 'Admissions CRM', 'outline'],
+                      ['students', 'Student directory', 'outline'],
+                      ['academics', 'Academics & courses', 'outline'],
+                      ['exams', 'Exams & Holistic Cards', 'outline'],
+                      ['finance', 'Fees & Finance', 'outline'],
+                      ['rbac', 'Roles & Permissions', 'outline'],
+                      ['settings', 'Modules & Branding', 'outline'],
+                      ['academy', 'Community Academy', 'outline'],
+                      ['analytics', 'Analytics Hub', 'outline'],
+                      ['teacher-portal', 'Open Teacher Portal', 'outline'],
+                      ['parent-portal', 'Open Parent Portal', 'outline'],
+                      ['student-portal', 'Open Student Portal', 'outline'],
+                    ] as const
+                  )
+                    .filter(([id]) => canAccessEducationItem(user, id))
+                    .map(([id, label, variant]) => (
+                      <Button
+                        key={id}
+                        size="sm"
+                        variant={variant}
+                        onClick={() => navigate({ href: id === 'teacher-portal' ? '/teacher' : id === 'parent-portal' ? '/parent' : id === 'student-portal' ? '/student' : `/${id}` })}
+                      >
+                        {label}
+                      </Button>
+                    ))}
                 </div>
               </CardContent>
             </Card>
