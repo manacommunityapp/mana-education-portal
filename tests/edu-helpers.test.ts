@@ -49,9 +49,13 @@ describe('education routing, modules, and RBAC', () => {
     assert.equal(isEducationModuleEnabled('EXAMS', ['EXAMS', 'LMS']), true);
   });
 
-  it('restricts Academy Governance to admin roles or explicit permissions', () => {
-    assert.equal(canAdminEducationAcademy({ role: 'ROLE_EDUCATION_ADMIN' }), true);
-    assert.equal(canAdminEducationAcademy({ roles: ['USER'], permissions: ['Manage Education'] }), true);
+  it('restricts Academy Governance to community/platform admin roles matching backend', () => {
+    assert.equal(canAdminEducationAcademy({ role: 'ROLE_ADMIN' }), true);
+    assert.equal(canAdminEducationAcademy({ roles: ['COMMUNITY_ADMIN'] }), true);
+    assert.equal(canAdminEducationAcademy({ roles: ['SUPER_ADMIN'] }), true);
+    assert.equal(canAdminEducationAcademy({ role: 'ROLE_EDUCATION_ADMIN' }), false);
+    assert.equal(canAdminEducationAcademy({ role: 'PRINCIPAL', permissions: ['Manage Education'] }), false);
+    assert.equal(canAdminEducationAcademy({ roles: ['USER'], permissions: ['Manage Education'] }), false);
     assert.equal(canAdminEducationAcademy({ roles: ['STUDENT', 'PARENT'], permissions: ['View Courses'] }), false);
   });
 });

@@ -68,12 +68,13 @@ export function isEducationModuleEnabled(code: string | undefined, enabledModule
   return enabledModules.includes(code);
 }
 
-const ACADEMY_ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN', 'COMMUNITY_ADMIN', 'SOCIETY_ADMIN', 'EDUCATION_ADMIN'];
-const ACADEMY_ADMIN_PERMISSIONS = ['Manage Education', 'View Admin', 'Manage Communities'];
+// Matches backend AcademyController ADMIN_ROLE: hasAnyRole('ADMIN','SUPER_ADMIN','COMMUNITY_ADMIN').
+// Community Academy is society-wide governance, so school-scoped roles (EDUCATION_ADMIN, PRINCIPAL)
+// and 'Manage Education' permission must not unlock /academy/admin.
+const ACADEMY_ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN', 'COMMUNITY_ADMIN'];
 
 export function canAdminEducationAcademy(user: { role?: string | null; roles?: readonly string[] | null; permissions?: readonly string[] | null }): boolean {
   const rawRoles = user.roles?.length ? user.roles : user.role ? user.role.split(',') : [];
   const normalized = rawRoles.map((r) => r.trim().toUpperCase().replace(/^ROLE_/, ''));
-  return normalized.some((r) => ACADEMY_ADMIN_ROLES.includes(r))
-    || (user.permissions?.some((p) => ACADEMY_ADMIN_PERMISSIONS.includes(p)) ?? false);
+  return normalized.some((r) => ACADEMY_ADMIN_ROLES.includes(r));
 }
