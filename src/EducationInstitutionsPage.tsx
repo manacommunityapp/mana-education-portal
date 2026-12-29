@@ -28,6 +28,8 @@ export default function EducationInstitutionsPage({
   const [code, setCode] = useState('');
   const [institutionType, setInstitutionType] = useState('SCHOOL');
   const [city, setCity] = useState('');
+  const [contactName, setContactName] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
 
   const [branchCode, setBranchCode] = useState('');
   const [branchName, setBranchName] = useState('');
@@ -62,20 +64,24 @@ export default function EducationInstitutionsPage({
 
   async function createInstitution(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!name.trim() || !code.trim()) return;
+    if (!name.trim() || !code.trim() || !contactName.trim() || !contactEmail.trim()) return;
     setSaving(true);
     setError('');
     setNotice('');
     try {
-      const created = await hubApi.createEducationInstitution({
+      const created = await api.post<EducationInstitutionSummary>('/education/institutions', {
         name: name.trim(),
         code: code.trim(),
         institutionType,
-        city: city.trim() || undefined,
+        contactName: contactName.trim(),
+        contactEmail: contactEmail.trim(),
+        primaryBranchCity: city.trim() || undefined,
       });
       setName('');
       setCode('');
       setCity('');
+      setContactName('');
+      setContactEmail('');
       setNotice('Institution registered.');
       onSelect(created.id);
       await load();
@@ -135,6 +141,7 @@ export default function EducationInstitutionsPage({
         <Card>
           <CardContent className="space-y-3 p-5">
             <h2 className="font-semibold">Register school or college</h2>
+            <p className="text-sm text-slate-600">Your community must be set up as a school, college, university, coaching centre or preschool.</p>
             <form className="grid gap-3 sm:grid-cols-2" onSubmit={createInstitution}>
               <Input required placeholder="Institution name" value={name} onChange={(e) => setName(e.target.value)} />
               <Input required placeholder="Institution code (e.g. MANA-HS-01)" value={code} onChange={(e) => setCode(e.target.value)} />
@@ -144,6 +151,8 @@ export default function EducationInstitutionsPage({
                 <option value="UNIVERSITY">University</option>
               </select>
               <Input placeholder="City" value={city} onChange={(e) => setCity(e.target.value)} />
+              <Input required placeholder="Contact name" value={contactName} onChange={(e) => setContactName(e.target.value)} />
+              <Input required type="email" placeholder="Contact email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} />
               <div className="sm:col-span-2">
                 <Button type="submit" size="sm" disabled={saving}>{saving ? 'Saving…' : 'Create institution'}</Button>
               </div>
@@ -161,7 +170,7 @@ export default function EducationInstitutionsPage({
               <CardContent className="space-y-2 p-5">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-semibold">{inst.name}</h3>
-                  <Badge>{inst.institutionType || 'SCHOOL'}</Badge>
+                  <Badge>{textOf(inst as unknown as EduRecord, 'institutionType', 'institution_type')}</Badge>
                 </div>
                 <p className="text-sm text-slate-600">{[inst.code, inst.city].filter(Boolean).join(' · ') || 'Campus'}</p>
                 <Button size="sm" variant={selectedId === inst.id ? 'primary' : 'outline'} onClick={() => onSelect(inst.id)}>
