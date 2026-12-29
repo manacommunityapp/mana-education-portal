@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { EduRecord } from '@manacommunityapp/api-sdk';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Input, NotificationBanner, PageHeader, Spinner, StatCard } from '@manacommunityapp/ui-kit';
 import { eduApi, errorText, textOf } from '../lib/edu';
+import { localMonth } from '../lib/dates';
 
 type Mode = 'finance' | 'hr';
 type SubTab = 'structures' | 'dues' | 'expenses' | 'scholarships' | 'leaves' | 'payroll' | 'hr-bridge';
@@ -29,7 +30,7 @@ export default function EducationFinanceHrPage({ institutionId, mode }: { instit
   const [expenseTitle, setExpenseTitle] = useState('');
   const [expenseAmount, setExpenseAmount] = useState('');
   const [scholarshipName, setScholarshipName] = useState('');
-  const [payrollPeriod, setPayrollPeriod] = useState(new Date().toISOString().slice(0, 7));
+  const [payrollPeriod, setPayrollPeriod] = useState(() => localMonth());
   const [invoiceStudentId, setInvoiceStudentId] = useState('');
   const [invoiceAmount, setInvoiceAmount] = useState('');
 

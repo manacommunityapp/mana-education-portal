@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { EduRecord } from '@manacommunityapp/api-sdk';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Input, NotificationBanner, PageHeader, Spinner, StatCard } from '@manacommunityapp/ui-kit';
 import { eduApi, errorText, textOf } from '../lib/edu';
+import { localDate } from '../lib/dates';
 
 type Tab = 'students' | 'corrections' | 'staff' | 'devices';
 
@@ -58,7 +59,7 @@ export default function EducationAttendancePage({ institutionId }: { institution
     return <EmptyState title="Select an institution first" description="Choose a school or college under Institutions to manage attendance." />;
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
 
   return (
     <div className="space-y-5">

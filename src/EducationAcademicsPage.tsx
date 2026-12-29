@@ -84,12 +84,11 @@ export default function EducationAcademicsPage({ institutionId }: { institutionI
           <Button size="sm" variant="outline" disabled={aiBusy || loading} onClick={() => void (async () => {
             setAiBusy(true);
             try {
-              const res = await automationApi.triggerWorkflow(
+              const res = await automationApi.triggerWorkflow<object, { summary: string }>(
                 'academy-dashboard',
                 { institutionId, branchCount: branches.length, courseCount: courses.length },
-                (input) => ({ summary: `Academy AI Audit: ${input.branchCount} campuses and ${input.courseCount} courses balanced for active enrollment.` }),
               );
-              setAiAudit(res.data.summary);
+              setAiAudit(res.status === 'success' ? res.data.summary : 'The AI curriculum audit is not available right now, so nothing was checked.');
             } finally { setAiBusy(false); }
           })()}>{aiBusy ? 'Auditing…' : 'AI Curriculum Audit'}</Button>
           <Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>Refresh</Button>
