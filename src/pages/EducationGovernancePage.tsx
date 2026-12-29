@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { EduRecord, EducationModuleState } from '@manacommunityapp/api-sdk';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Input, NotificationBanner, PageHeader, Spinner, StatCard } from '@manacommunityapp/ui-kit';
 import { eduApi, errorText, textOf } from '../lib/edu';
+import { job, loadJobs, loadProblems } from '../lib/eduForms';
+import { LoadProblem } from '../components/fields';
 
 type Mode = 'reports' | 'rbac' | 'integrations' | 'settings';
 
@@ -41,6 +43,8 @@ export default function EducationGovernancePage({
     contactPhone: '',
     admissionsOpen: true,
   });
+  const [problem, setProblem] = useState('');
+  const [brandingLoaded, setBrandingLoaded] = useState(false);
   const [edusysUrl, setEdusysUrl] = useState('');
   const [newMemberUserId, setNewMemberUserId] = useState('');
   const [newMemberRole, setNewMemberRole] = useState('TEACHER');
@@ -53,48 +57,42 @@ export default function EducationGovernancePage({
     setLoading(true);
     try {
       if (mode === 'reports') {
-        const [cat, ov, tpl] = await Promise.allSettled([
-          eduApi.listReportCatalog(institutionId),
-          eduApi.getReportsOverview(institutionId),
-          eduApi.listDocumentTemplates(institutionId),
-        ]);
-        if (cat.status === 'fulfilled') setReportCatalog(cat.value);
-        if (ov.status === 'fulfilled') setOverview(ov.value);
-        if (tpl.status === 'fulfilled') setDocTemplates(tpl.value);
+        setProblem(await loadJobs([
+          job('the report list', eduApi.listReportCatalog(institutionId), setReportCatalog, []),
+          job('the overview', eduApi.getReportsOverview(institutionId), setOverview, {}),
+          job('document templates', eduApi.listDocumentTemplates(institutionId), setDocTemplates, []),
+        ]));
       } else if (mode === 'rbac') {
-        const [cat, mem, aud] = await Promise.allSettled([
-          eduApi.getAccessCatalogue(institutionId),
-          eduApi.listAccessMembers(institutionId),
-          eduApi.listAccessAudit(institutionId),
-        ]);
-        if (cat.status === 'fulfilled') setCatalogue(cat.value);
-        if (mem.status === 'fulfilled') setMembers(mem.value);
-        if (aud.status === 'fulfilled') setAudit(aud.value);
+        setProblem(await loadJobs([
+          job('the role list', eduApi.getAccessCatalogue(institutionId), setCatalogue, {}),
+          job('members', eduApi.listAccessMembers(institutionId), setMembers, []),
+          job('the access history', eduApi.listAccessAudit(institutionId), setAudit, []),
+        ]));
       } else if (mode === 'integrations') {
-        const [con, rec, runs, dl] = await Promise.allSettled([
-          eduApi.getEduSysConnector(institutionId),
-          eduApi.listRecoveryBin(institutionId, 'ARCHIVED'),
-          eduApi.listEduSysRuns(institutionId),
-          eduApi.listEduSysDeadLetters(institutionId),
-        ]);
-        if (con.status === 'fulfilled') {
-          setEdusys(con.value);
-          setEdusysUrl(String(con.value.base_url ?? con.value.baseUrl ?? ''));
-        }
-        if (rec.status === 'fulfilled') setRecoveryItems(rec.value);
-        if (runs.status === 'fulfilled') setEdusysRuns(runs.value);
-        if (dl.status === 'fulfilled') setEdusysDeadLetters(dl.value);
+        setProblem(await loadJobs([
+          job('the EduSys connection', eduApi.getEduSysConnector(institutionId), (value) => {
+            setEdusys(value);
+            setEdusysUrl(String(value.base_url ?? value.baseUrl ?? ''));
+          }, {}),
+          job('deleted records', eduApi.listRecoveryBin(institutionId, 'ARCHIVED'), setRecoveryItems, []),
+          job('sync runs', eduApi.listEduSysRuns(institutionId), setEdusysRuns, []),
+          job('failed sync records', eduApi.listEduSysDeadLetters(institutionId), setEdusysDeadLetters, []),
+        ]));
       } else if (mode === 'settings') {
-        const [mods, pl, br] = await Promise.allSettled([
+        const results = await Promise.allSettled([
           eduApi.getModules(institutionId),
           eduApi.listSubscriptionPlans(),
           eduApi.getBranding(institutionId),
         ]);
+        const [mods, pl, br] = results;
+        setProblem(loadProblems(results, ['modules', 'plans', 'branding']));
         if (mods.status === 'fulfilled') {
           setModuleState(mods.value);
           onModulesChanged?.(mods.value);
         }
         if (pl.status === 'fulfilled') setPlans(pl.value);
+        // Saving replaces every field, so it waits until the saved ones are on the form.
+        setBrandingLoaded(br.status === 'fulfilled');
         if (br.status === 'fulfilled') {
           const b = br.value;
           setBranding({
@@ -154,6 +152,7 @@ export default function EducationGovernancePage({
         actions={<Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>Refresh</Button>}
       />
       {notice ? <NotificationBanner variant={notice.variant} onDismiss={() => setNotice(null)}>{notice.text}</NotificationBanner> : null}
+      <LoadProblem text={problem} />
 
       {loading ? <div className="grid min-h-36 place-items-center"><Spinner label="Loading governance controls" /></div> : null}
 
@@ -438,7 +437,7 @@ export default function EducationGovernancePage({
                 onChange={(e) => setBranding({ ...branding, aboutText: e.target.value })}
               />
               <div className="sm:col-span-2">
-                <Button size="sm" disabled={busy} onClick={() => void run('White-label branding saved.', () => eduApi.saveBranding(institutionId, branding))}>Save Branding & Microsite</Button>
+                <Button size="sm" disabled={busy || !brandingLoaded} onClick={() => void run('White-label branding saved.', () => eduApi.saveBranding(institutionId, branding))}>Save Branding & Microsite</Button>
               </div>
             </CardContent>
           </Card>

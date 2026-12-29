@@ -4,6 +4,9 @@ import type { EducationInstitutionSummary } from '@manacommunityapp/types';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Input, NotificationBanner, PageHeader, Spinner } from '@manacommunityapp/ui-kit';
 import { api } from './lib/api';
 import { eduApi, textOf } from './lib/edu';
+import { loadProblems } from './lib/eduForms';
+import { DOCUMENT_TYPES, uploadEducationFile } from './lib/upload';
+import { LoadProblem } from './components/fields';
 
 const hubApi = createHubApi(api);
 
@@ -11,10 +14,12 @@ export default function EducationInstitutionsPage({
   selectedId,
   onSelect,
   canManage = true,
+  communityId,
 }: {
   selectedId: number | null;
   onSelect(id: number): void;
   canManage?: boolean;
+  communityId?: number | null;
 }) {
   const [items, setItems] = useState<EducationInstitutionSummary[]>([]);
   const [branches, setBranches] = useState<EduRecord[]>([]);
@@ -33,7 +38,8 @@ export default function EducationInstitutionsPage({
 
   const [branchCode, setBranchCode] = useState('');
   const [branchName, setBranchName] = useState('');
-  const [verificationNotes, setVerificationNotes] = useState('');
+  const [evidence, setEvidence] = useState<File[]>([]);
+  const [problem, setProblem] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -50,8 +56,9 @@ export default function EducationInstitutionsPage({
           eduApi.listResource(effective, 'branches'),
           canManage ? eduApi.listResource(effective, 'verification') : Promise.resolve([]),
         ]);
-        if (br.status === 'fulfilled') setBranches(br.value);
-        if (vf.status === 'fulfilled') setVerifications(vf.value);
+        setBranches(br.status === 'fulfilled' ? br.value : []);
+        setVerifications(vf.status === 'fulfilled' ? vf.value : []);
+        setProblem(loadProblems([br, vf], ['campuses', 'verification submissions']));
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to load institutions.');
@@ -110,14 +117,19 @@ export default function EducationInstitutionsPage({
     }
   }
 
-  async function submitVerification() {
-    if (!selectedId) return;
+  async function submitVerification(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedId || evidence.length === 0) return;
+    const form = event.currentTarget;
     setSaving(true);
     setError('');
     setNotice('');
     try {
-      await eduApi.submitVerification(selectedId, { notes: verificationNotes.trim() || 'Submitted from Education Portal' });
-      setVerificationNotes('');
+      const mediaIds: string[] = [];
+      for (const file of evidence) mediaIds.push(await uploadEducationFile(file, String(selectedId), communityId));
+      await eduApi.submitVerification(selectedId, { mediaIds });
+      setEvidence([]);
+      form.reset();
       setNotice('Verification request submitted to Platform Super Admin.');
       await load();
     } catch (cause) {
@@ -136,6 +148,7 @@ export default function EducationInstitutionsPage({
       />
       {error ? <NotificationBanner variant="error">{error}</NotificationBanner> : null}
       {notice ? <NotificationBanner variant="success">{notice}</NotificationBanner> : null}
+      <LoadProblem text={problem} />
 
       {canManage ? (
         <Card>
@@ -170,7 +183,10 @@ export default function EducationInstitutionsPage({
               <CardContent className="space-y-2 p-5">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-semibold">{inst.name}</h3>
-                  <Badge>{textOf(inst as unknown as EduRecord, 'institutionType', 'institution_type')}</Badge>
+                  <span className="flex gap-1.5">
+                    <Badge>{textOf(inst as unknown as EduRecord, 'institutionType', 'institution_type')}</Badge>
+                    <Badge variant={(inst as unknown as EduRecord).status === 'VERIFIED' ? 'success' : 'warning'}>{textOf(inst as unknown as EduRecord, 'status').replaceAll('_', ' ')}</Badge>
+                  </span>
                 </div>
                 <p className="text-sm text-slate-600">{[inst.code, inst.city].filter(Boolean).join(' · ') || 'Campus'}</p>
                 <Button size="sm" variant={selectedId === inst.id ? 'primary' : 'outline'} onClick={() => onSelect(inst.id)}>
@@ -207,13 +223,22 @@ export default function EducationInstitutionsPage({
             <Card>
               <CardHeader><CardTitle>Institution Verification</CardTitle></CardHeader>
               <CardContent className="space-y-3 text-sm">
-                <div className="flex gap-2">
-                  <Input placeholder="Affiliation / verification notes" value={verificationNotes} onChange={(e) => setVerificationNotes(e.target.value)} />
-                  <Button size="sm" disabled={saving} onClick={() => void submitVerification()}>Submit Verification</Button>
-                </div>
+                <p className="text-slate-600">Upload the school's registration or affiliation papers (PDF, JPG or PNG). Finance, payroll, hostel, transport and placements open once a platform administrator approves them.</p>
+                <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => void submitVerification(e)}>
+                  <input
+                    type="file"
+                    required
+                    multiple
+                    accept={DOCUMENT_TYPES}
+                    aria-label="Verification papers"
+                    className="min-w-0 flex-1 text-sm"
+                    onChange={(e) => setEvidence(Array.from(e.target.files ?? []))}
+                  />
+                  <Button type="submit" size="sm" disabled={saving || evidence.length === 0}>{saving ? 'Saving…' : 'Submit for verification'}</Button>
+                </form>
                 {verifications.length === 0 ? <p className="text-slate-500">No verification submissions yet.</p> : verifications.map((v, idx) => (
                   <div key={String(v.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
-                    <span>{textOf(v, 'notes', 'submitted_at')}</span>
+                    <span>Submitted {textOf(v, 'submitted_at', 'created_at').slice(0, 10)}</span>
                     <Badge>{textOf(v, 'status')}</Badge>
                   </div>
                 ))}

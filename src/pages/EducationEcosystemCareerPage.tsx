@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { EduRecord } from '@manacommunityapp/api-sdk';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Input, NotificationBanner, PageHeader, Spinner, StatCard } from '@manacommunityapp/ui-kit';
-import { eduApi, errorText, textOf } from '../lib/edu';
+import { createEmployer, eduApi, errorText, textOf } from '../lib/edu';
+import { job, loadJobs } from '../lib/eduForms';
+import { localDate } from '../lib/dates';
+import { Field, LoadProblem } from '../components/fields';
 
 type Mode = 'communication' | 'ecosystem' | 'career';
 
@@ -23,33 +26,36 @@ export default function EducationEcosystemCareerPage({ institutionId, mode }: { 
   const [surveyAudience, setSurveyAudience] = useState('PARENTS');
   const [groupName, setGroupName] = useState('');
   const [jobTitle, setJobTitle] = useState('');
+  const [jobEmployer, setJobEmployer] = useState('');
+  const [jobDescription, setJobDescription] = useState('');
+  const [jobDeadline, setJobDeadline] = useState('');
+  const [newEmployers, setNewEmployers] = useState<EduRecord[]>([]);
+  const [problem, setProblem] = useState('');
 
   const load = useCallback(async () => {
     if (!institutionId) return;
     setLoading(true);
     try {
-      const res = await Promise.allSettled([
-        eduApi.listSurveys(institutionId),
-        eduApi.listParentGroups(institutionId),
-        eduApi.listSportsLeagues(),
-        eduApi.listInstitutionEvents(institutionId),
-        eduApi.listMarketplaceListings(),
-        eduApi.listAlumni(institutionId),
-        eduApi.listPlacementJobs(institutionId),
-        eduApi.listEndowments(institutionId),
-      ]);
-      if (res[0].status === 'fulfilled') setSurveys(res[0].value);
-      if (res[1].status === 'fulfilled') setGroups(res[1].value);
-      if (res[2].status === 'fulfilled') setLeagues(res[2].value);
-      if (res[3].status === 'fulfilled') setEvents(res[3].value);
-      if (res[4].status === 'fulfilled') setListings(res[4].value);
-      if (res[5].status === 'fulfilled') setAlumni(res[5].value);
-      if (res[6].status === 'fulfilled') setJobs(res[6].value);
-      if (res[7].status === 'fulfilled') setEndowments(res[7].value);
+      setProblem(await loadJobs(mode === 'communication'
+        ? [
+            job('surveys', eduApi.listSurveys(institutionId), setSurveys, []),
+            job('parent groups', eduApi.listParentGroups(institutionId), setGroups, []),
+          ]
+        : mode === 'ecosystem'
+          ? [
+              job('sports leagues', eduApi.listSportsLeagues(), setLeagues, []),
+              job('events', eduApi.listInstitutionEvents(institutionId), setEvents, []),
+              job('store listings', eduApi.listMarketplaceListings(), setListings, []),
+            ]
+          : [
+              job('alumni', eduApi.listAlumni(institutionId), setAlumni, []),
+              job('placement jobs', eduApi.listPlacementJobs(institutionId), setJobs, []),
+              job('endowments', eduApi.listEndowments(institutionId), setEndowments, []),
+            ]));
     } finally {
       setLoading(false);
     }
-  }, [institutionId]);
+  }, [institutionId, mode]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -65,6 +71,21 @@ export default function EducationEcosystemCareerPage({ institutionId, mode }: { 
     } finally {
       setBusy(false);
     }
+  }
+
+  async function postJob(school: number) {
+    const name = jobEmployer.trim();
+    const sameName = (value: unknown) => String(value ?? '').trim().toLowerCase() === name.toLowerCase();
+    // The server has no list of employers, so known ones come from the openings and from this visit.
+    let employerId = Number(newEmployers.find((row) => sameName(row.name))?.id ?? jobs.find((row) => sameName(row.employer_name))?.employer_id ?? 0);
+    if (!employerId) {
+      const employer = await createEmployer(school, { name });
+      employerId = Number(employer.id);
+      setNewEmployers((rows) => [...rows, employer]);
+    }
+    await eduApi.createPlacementJob(school, { employerId, title: jobTitle.trim(), description: jobDescription.trim(), applicationDeadline: jobDeadline });
+    setJobTitle('');
+    setJobDescription('');
   }
 
   if (!institutionId) {
@@ -83,6 +104,7 @@ export default function EducationEcosystemCareerPage({ institutionId, mode }: { 
         actions={<Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>Refresh</Button>}
       />
       {notice ? <NotificationBanner variant={notice.variant} onDismiss={() => setNotice(null)}>{notice.text}</NotificationBanner> : null}
+      <LoadProblem text={problem} />
 
       {loading ? <div className="grid min-h-36 place-items-center"><Spinner label="Loading records" /></div> : null}
 
@@ -191,12 +213,14 @@ export default function EducationEcosystemCareerPage({ institutionId, mode }: { 
           </div>
           <Card>
             <CardHeader><CardTitle>Post Campus Placement Job</CardTitle></CardHeader>
-            <CardContent className="flex flex-wrap gap-3">
-              <Input placeholder="Job title (e.g. Software Engineer Intern)" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} className="max-w-md" />
-              <Button size="sm" disabled={busy || !jobTitle.trim()} onClick={() => void run('Placement job published.', async () => {
-                await eduApi.createPlacementJob(institutionId, { title: jobTitle.trim() });
-                setJobTitle('');
-              })}>Post Job</Button>
+            <CardContent className="grid gap-3 sm:grid-cols-2">
+              <Field label="Job title"><Input placeholder="e.g. Software Engineer Intern" value={jobTitle} onChange={(ev) => setJobTitle(ev.target.value)} /></Field>
+              <Field label="Employer"><Input value={jobEmployer} onChange={(ev) => setJobEmployer(ev.target.value)} /></Field>
+              <Field label="Description"><Input value={jobDescription} onChange={(ev) => setJobDescription(ev.target.value)} /></Field>
+              <Field label="Apply before"><Input type="date" min={localDate()} value={jobDeadline} onChange={(ev) => setJobDeadline(ev.target.value)} /></Field>
+              <div className="sm:col-span-2">
+                <Button size="sm" disabled={busy || !jobTitle.trim() || !jobEmployer.trim() || !jobDescription.trim() || !jobDeadline} onClick={() => void run('Placement job published.', () => postJob(institutionId))}>Post Job</Button>
+              </div>
             </CardContent>
           </Card>
           <div className="grid gap-4 md:grid-cols-2">
@@ -205,8 +229,8 @@ export default function EducationEcosystemCareerPage({ institutionId, mode }: { 
               <CardContent className="space-y-2 text-sm">
                 {jobs.map((j, idx) => (
                   <div key={String(j.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
-                    <span>{textOf(j, 'title')}</span>
-                    <Badge>{textOf(j, 'status')}</Badge>
+                    <span>{textOf(j, 'title')} · {textOf(j, 'employer_name')}</span>
+                    <Badge>Until {textOf(j, 'application_deadline')}</Badge>
                   </div>
                 ))}
               </CardContent>
