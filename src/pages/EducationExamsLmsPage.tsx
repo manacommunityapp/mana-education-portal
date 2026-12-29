@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { EduRecord } from '@manacommunityapp/api-sdk';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Input, NotificationBanner, PageHeader, Spinner } from '@manacommunityapp/ui-kit';
 import { eduApi, errorText, textOf } from '../lib/edu';
-import { currentYearId, job, loadJobs, localMoment, numberedAnswers, personName, sectionScope } from '../lib/eduForms';
+import { currentYearId, job, loadJobs, localMoment, numberedAnswers, personName, sectionScope, startingClass } from '../lib/eduForms';
 import { useSchoolSetup } from '../lib/useSchoolSetup';
 import { useSchoolPeople } from '../lib/useSchoolPeople';
 import { Field, LoadProblem, Pick, selectClass, staffLabel, studentLabel } from '../components/fields';
@@ -17,7 +17,7 @@ const CERTIFICATES: Record<string, string> = {
 };
 type SubTab = 'exams' | 'holistic' | 'reports' | 'homework' | 'quizzes' | 'virtual' | 'buddy';
 
-export default function EducationExamsLmsPage({ institutionId, mode, canManage = true }: { institutionId: number | null; mode: Mode; canManage?: boolean }) {
+export default function EducationExamsLmsPage({ institutionId, mode, canManage = true, userId }: { institutionId: number | null; mode: Mode; canManage?: boolean; userId?: number }) {
   const [tab, setTab] = useState<SubTab>(mode === 'exams' ? 'exams' : 'homework');
   useEffect(() => { setTab(mode === 'exams' ? 'exams' : 'homework'); }, [mode]);
 
@@ -33,9 +33,10 @@ export default function EducationExamsLmsPage({ institutionId, mode, canManage =
   const [chosenStudentId, setSelectedStudentId] = useState<number>(0);
   const [chosenCourseId, setChosenCourseId] = useState<number>(0);
   const [problem, setProblem] = useState('');
-  const selectedSectionId = chosenSectionId || Number(sections[0]?.id ?? 0);
+  const start = startingClass(sections, setup.courses, setup.allocations, canManage ? null : Number(userId ?? 0));
+  const selectedSectionId = chosenSectionId || start.sectionId;
   const selectedStudentId = chosenStudentId || Number(students[0]?.id ?? 0);
-  const courseId = chosenCourseId || Number(setup.courses[0]?.id ?? 0);
+  const courseId = chosenCourseId || start.courseId;
 
   const [exams, setExams] = useState<EduRecord[]>([]);
   const [certificates, setCertificates] = useState<EduRecord[]>([]);
@@ -183,7 +184,7 @@ export default function EducationExamsLmsPage({ institutionId, mode, canManage =
               <Field label="Seat"><Input placeholder="e.g. 12" value={seatNumber} onChange={(e) => setSeatNumber(e.target.value)} /></Field>
               <Field label="Answer key"><Input placeholder="e.g. A,B,C,D" value={omrAnswers} onChange={(e) => setOmrAnswers(e.target.value)} /></Field>
               <Field label="Student's answers"><Input placeholder="e.g. A,B,,D" value={studentAnswers} onChange={(e) => setStudentAnswers(e.target.value)} /></Field>
-              <p className="self-end text-xs text-slate-500">Fill in what you need, then use the buttons on the exam below. Marks can be entered once the exam is completed.</p>
+              <p className="self-end text-xs text-slate-500">Fill in what you need, then use the buttons on the exam below. Marks can be entered once the exam is completed. Marking an answer sheet gives one mark per correct answer and replaces the student's marks.</p>
             </CardContent>
           </Card>
           {exams.length === 0 ? <EmptyState title="No examinations in section" description="Schedule an exam above or choose another section." /> : exams.map((ex, idx) => {

@@ -48,6 +48,15 @@ export function sectionScope(section: Row | undefined): { sectionId: number; bra
   return scope.sectionId && scope.branchId && scope.academicYearId ? scope : null;
 }
 
+/** The section and course a page opens on: a teacher's own assignment where there is one, otherwise the first in the school. */
+export function startingClass(sections: Row[], courses: Row[], allocations: Row[], teacherId: number | null): { sectionId: number; courseId: number } {
+  const own = teacherId ? allocations.find((row) => Number(row.teacher_user_id) === teacherId && row.active !== false) : undefined;
+  return {
+    sectionId: Number(own?.section_id ?? sections[0]?.id ?? 0),
+    courseId: Number(own?.course_id ?? courses[0]?.id ?? 0),
+  };
+}
+
 /** "A, B, C" becomes { 1: 'A', 2: 'B', 3: 'C' }. A blank answer is left out, and the ones after it keep their number. */
 export function numberedAnswers(text: string): Record<string, string> {
   const answers: Record<string, string> = {};

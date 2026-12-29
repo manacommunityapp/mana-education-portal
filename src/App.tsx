@@ -218,9 +218,9 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
         ) : activeItemId === 'academics' ? (
           <EducationAcademicsPage institutionId={selectedInstitutionId} canManage={canManageInstitutions} />
         ) : activeItemId === 'exams' ? (
-          <EducationExamsLmsPage institutionId={selectedInstitutionId} mode="exams" canManage={canManageInstitutions} />
+          <EducationExamsLmsPage institutionId={selectedInstitutionId} mode="exams" canManage={canManageInstitutions} userId={Number(user.userId)} />
         ) : activeItemId === 'lms' ? (
-          <EducationExamsLmsPage institutionId={selectedInstitutionId} mode="lms" canManage={canManageInstitutions} />
+          <EducationExamsLmsPage institutionId={selectedInstitutionId} mode="lms" canManage={canManageInstitutions} userId={Number(user.userId)} />
         ) : activeItemId === 'finance' ? (
           <EducationFinanceHrPage institutionId={selectedInstitutionId} mode="finance" canManage={canManageInstitutions} />
         ) : activeItemId === 'hr' ? (

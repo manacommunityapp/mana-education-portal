@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  currentYearId, importRows, installmentPlan, job, loadJobs, loadProblems, localMoment, numberedAnswers, outstandingAmount, personName, pickInstitution, sectionScope,
+  currentYearId, importRows, installmentPlan, job, loadJobs, loadProblems, localMoment, numberedAnswers, outstandingAmount, personName, pickInstitution, sectionScope, startingClass,
 } from '../src/lib/eduForms.ts';
 
 const ok: PromiseSettledResult<unknown> = { status: 'fulfilled', value: [] };
@@ -100,5 +100,20 @@ describe('installments', () => {
   it('keep the day, or use the last day of a short month', () => {
     assert.deepEqual(installmentPlan(3, '2026-12-31', 2).map((item) => item.dueDate), ['2026-12-31', '2027-02-28', '2027-04-30']);
     assert.equal(installmentPlan(1, '2026-06-15', 3)[0].name, 'Full payment');
+  });
+});
+
+describe('the class a page opens on', () => {
+  const sections = [{ id: 2 }, { id: 1 }];
+  const courses = [{ id: 9 }, { id: 5 }];
+  const allocations = [{ teacher_user_id: 7, section_id: 2, course_id: 9, active: false }, { teacher_user_id: 7, section_id: 1, course_id: 5 }];
+
+  it('is the teacher\'s own', () => {
+    assert.deepEqual(startingClass(sections, courses, allocations, 7), { sectionId: 1, courseId: 5 });
+  });
+
+  it('is the first in the school for everyone else', () => {
+    assert.deepEqual(startingClass(sections, courses, allocations, null), { sectionId: 2, courseId: 9 });
+    assert.deepEqual(startingClass([], [], [], 7), { sectionId: 0, courseId: 0 });
   });
 });

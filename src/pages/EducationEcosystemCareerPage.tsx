@@ -148,6 +148,7 @@ export default function EducationEcosystemCareerPage({ institutionId, mode }: { 
                   setGroupName('');
                 })}>Create Group</Button>
               </div>
+              <p className="text-sm text-slate-500">Groups can be created once the school is verified.</p>
               {groups.map((g, idx) => (
                 <div key={String(g.id ?? idx)} className="flex items-center justify-between rounded border p-3 text-sm">
                   <span className="font-medium">{textOf(g, 'name')}</span>
