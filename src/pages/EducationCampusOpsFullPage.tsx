@@ -2,11 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import type { EduRecord } from '@manacommunityapp/api-sdk';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Input, NotificationBanner, PageHeader, Spinner, StatCard } from '@manacommunityapp/ui-kit';
 import { eduApi, errorText, textOf } from '../lib/edu';
+import { job, loadJobs, personName } from '../lib/eduForms';
+import { useSchoolPeople } from '../lib/useSchoolPeople';
+import { LoadProblem, Pick } from '../components/fields';
+import { DisciplinePanel, PtmSlotsCard } from '../components/welfare';
 
 type Mode = 'campus' | 'welfare';
 type SubTab = 'library' | 'hostel' | 'transport' | 'canteen' | 'procurement' | 'cctv' | 'health' | 'discipline' | 'houses' | 'ptm';
 
-export default function EducationCampusOpsFullPage({ institutionId, mode }: { institutionId: number | null; mode: Mode }) {
+export default function EducationCampusOpsFullPage({ institutionId, mode, canManage = true }: { institutionId: number | null; mode: Mode; canManage?: boolean }) {
   const [tab, setTab] = useState<SubTab>(mode === 'campus' ? 'library' : 'health');
   useEffect(() => { setTab(mode === 'campus' ? 'library' : 'health'); }, [mode]);
 
@@ -46,64 +50,50 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
   const [vendorName, setVendorName] = useState('');
   const [cameraCode, setCameraCode] = useState('');
   const [zoneLabel, setZoneLabel] = useState('');
-  const [incidentNote, setIncidentNote] = useState('');
   const [houseName, setHouseName] = useState('');
-  const [ptmSlotTime, setPtmSlotTime] = useState('');
+  const [branches, setBranches] = useState<EduRecord[]>([]);
+  const [chosenBranchId, setChosenBranchId] = useState(0);
+  const [routeCode, setRouteCode] = useState('');
+  const [problem, setProblem] = useState('');
+  const people = useSchoolPeople(mode === 'welfare' ? institutionId : null, canManage);
+  const branchId = chosenBranchId || Number(branches[0]?.id ?? 0);
 
   const load = useCallback(async () => {
     if (!institutionId) return;
     setLoading(true);
     try {
-      const res = await Promise.allSettled([
-        eduApi.listLibraryBooks(institutionId),
-        eduApi.listLibraryOverdue(institutionId),
-        eduApi.listHostelAllocations(institutionId),
-        eduApi.listHostelLeaves(institutionId),
-        eduApi.listTransportRoutes(institutionId),
-        eduApi.listSchoolBuses(),
-        eduApi.listCanteenItems(institutionId),
-        eduApi.listVendors(institutionId),
-        eduApi.listPurchaseRequests(institutionId),
-        eduApi.listAssets(institutionId),
-        eduApi.listCctvLinks(institutionId),
-        eduApi.listNurseVisits(institutionId),
-        eduApi.listDisciplineIncidents(institutionId),
-        eduApi.listHouses(institutionId),
-        eduApi.getHouseLeaderboard(institutionId),
-        eduApi.listPtmSlots(institutionId),
-        eduApi.listComplaints(institutionId),
-        eduApi.listLibraryReservations(institutionId),
-        eduApi.listLibraryFines(institutionId),
-        eduApi.getHostelMessMenu(institutionId),
-        eduApi.listBoardingLogs(institutionId),
-        eduApi.listCanteenOrders(institutionId),
-      ]);
-      if (res[0].status === 'fulfilled') setBooks(res[0].value);
-      if (res[1].status === 'fulfilled') setOverdue(res[1].value);
-      if (res[2].status === 'fulfilled') setHostelAllocations(res[2].value);
-      if (res[3].status === 'fulfilled') setHostelLeaves(res[3].value);
-      if (res[4].status === 'fulfilled') setRoutes(res[4].value);
-      if (res[5].status === 'fulfilled') setBuses(res[5].value);
-      if (res[6].status === 'fulfilled') setCanteenItems(res[6].value);
-      if (res[7].status === 'fulfilled') setVendors(res[7].value);
-      if (res[8].status === 'fulfilled') setPurchaseRequests(res[8].value);
-      if (res[9].status === 'fulfilled') setAssets(res[9].value);
-      if (res[10].status === 'fulfilled') setCctvLinks(res[10].value);
-      if (res[11].status === 'fulfilled') setNurseVisits(res[11].value);
-      if (res[12].status === 'fulfilled') setIncidents(res[12].value);
-      if (res[13].status === 'fulfilled') setHouses(res[13].value);
-      if (res[14].status === 'fulfilled') setLeaderboard(res[14].value);
-      if (res[15].status === 'fulfilled') setPtmSlots(res[15].value);
-      if (res[16].status === 'fulfilled') setComplaints(res[16].value);
-      if (res[17].status === 'fulfilled') setReservations(res[17].value);
-      if (res[18].status === 'fulfilled') setFines(res[18].value);
-      if (res[19].status === 'fulfilled') setMessMenu(res[19].value);
-      if (res[20].status === 'fulfilled') setBoardingLogs(res[20].value);
-      if (res[21].status === 'fulfilled') setCanteenOrders(res[21].value);
+      setProblem(await loadJobs(mode === 'campus'
+        ? [
+            job('library books', eduApi.listLibraryBooks(institutionId), setBooks, []),
+            job('overdue books', eduApi.listLibraryOverdue(institutionId), setOverdue, []),
+            job('book reservations', eduApi.listLibraryReservations(institutionId), setReservations, []),
+            job('library fines', eduApi.listLibraryFines(institutionId), setFines, []),
+            job('hostel beds', eduApi.listHostelAllocations(institutionId), setHostelAllocations, []),
+            job('hostel leave', eduApi.listHostelLeaves(institutionId), setHostelLeaves, []),
+            job('the mess menu', eduApi.getHostelMessMenu(institutionId), setMessMenu, []),
+            job('campuses', eduApi.listResource(institutionId, 'branches'), setBranches, []),
+            job('transport routes', eduApi.listTransportRoutes(institutionId), setRoutes, []),
+            job('school buses', eduApi.listSchoolBuses(), setBuses, []),
+            job('boarding logs', eduApi.listBoardingLogs(institutionId), setBoardingLogs, []),
+            job('canteen items', eduApi.listCanteenItems(institutionId), setCanteenItems, []),
+            job('canteen orders', eduApi.listCanteenOrders(institutionId), setCanteenOrders, []),
+            job('vendors', eduApi.listVendors(institutionId), setVendors, []),
+            job('purchase requests', eduApi.listPurchaseRequests(institutionId), setPurchaseRequests, []),
+            job('assets', eduApi.listAssets(institutionId), setAssets, []),
+            job('cameras', eduApi.listCctvLinks(institutionId), setCctvLinks, []),
+          ]
+        : [
+            job('infirmary visits', eduApi.listNurseVisits(institutionId), setNurseVisits, []),
+            job('discipline incidents', eduApi.listDisciplineIncidents(institutionId), setIncidents, []),
+            job('houses', eduApi.listHouses(institutionId), setHouses, []),
+            job('house points', eduApi.getHouseLeaderboard(institutionId), setLeaderboard, []),
+            job('meeting slots', eduApi.listPtmSlots(institutionId), setPtmSlots, []),
+            job('complaints', eduApi.listComplaints(institutionId), setComplaints, []),
+          ]));
     } finally {
       setLoading(false);
     }
-  }, [institutionId]);
+  }, [institutionId, mode]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -151,6 +141,7 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
         actions={<Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>Refresh</Button>}
       />
       {notice ? <NotificationBanner variant={notice.variant} onDismiss={() => setNotice(null)}>{notice.text}</NotificationBanner> : null}
+      <LoadProblem text={[problem, people.problem].filter(Boolean).join(' ')} />
 
       {mode === 'campus' ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -184,7 +175,7 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
               <Input placeholder="Book title" value={bookTitle} onChange={(e) => setBookTitle(e.target.value)} />
               <Input placeholder="Author" value={bookAuthor} onChange={(e) => setBookAuthor(e.target.value)} />
               <Button size="sm" disabled={busy || !bookTitle.trim()} onClick={() => void run('Book added to catalog.', async () => {
-                await eduApi.createLibraryBook(institutionId, { title: bookTitle.trim(), author: bookAuthor.trim() || undefined, totalCopies: 1 });
+                await eduApi.createLibraryBook(institutionId, { title: bookTitle.trim(), author: bookAuthor.trim() || undefined, copies: 1 });
                 setBookTitle('');
                 setBookAuthor('');
               })}>Add Book</Button>
@@ -193,7 +184,7 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
           {books.map((b, idx) => (
             <Card key={String(b.id ?? idx)}><CardContent className="flex items-center justify-between p-4 text-sm">
               <div><p className="font-semibold">{textOf(b, 'title')}</p><p className="text-xs text-slate-500">{textOf(b, 'author')} · ISBN: {textOf(b, 'isbn')}</p></div>
-              <Badge>Avail: {textOf(b, 'available_copies', 'availableCopies', 'total_copies')}</Badge>
+              <Badge>Avail: {textOf(b, 'copies_available', 'copies_total')}</Badge>
             </CardContent></Card>
           ))}
           <div className="grid gap-4 md:grid-cols-2">
@@ -202,7 +193,7 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
               <CardContent className="space-y-2 text-sm">
                 {reservations.length === 0 ? <p className="text-slate-500">No pending book reservations.</p> : reservations.map((r, idx) => (
                   <div key={String(r.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
-                    <span>Book #{textOf(r, 'book_id')} · Student #{textOf(r, 'student_id')}</span>
+                    <span>{textOf(r, 'book_title', 'title', 'book_id')} · {personName(r, `Student #${textOf(r, 'student_id')}`)}</span>
                     <Badge>{textOf(r, 'status')}</Badge>
                   </div>
                 ))}
@@ -213,7 +204,7 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
               <CardContent className="space-y-2 text-sm">
                 {fines.length === 0 ? <p className="text-slate-500">No open library fines.</p> : fines.map((f, idx) => (
                   <div key={String(f.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
-                    <span>Student #{textOf(f, 'student_id')} · INR {textOf(f, 'amount')}</span>
+                    <span>{personName(f, `Student #${textOf(f, 'student_id')}`)} · INR {textOf(f, 'amount')}</span>
                     <Badge>{textOf(f, 'status')}</Badge>
                   </div>
                 ))}
@@ -230,7 +221,7 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
             <CardContent className="space-y-2 text-sm">
               {hostelAllocations.length === 0 ? <p className="text-slate-500">No active hostel allocations.</p> : hostelAllocations.map((a, idx) => (
                 <div key={String(a.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
-                  <span>Student #{textOf(a, 'student_id')} · Room #{textOf(a, 'room_id')}</span>
+                  <span>{personName(a, `Student #${textOf(a, 'student_id')}`)} · {textOf(a, 'building')} {textOf(a, 'room_number', 'room_id')}</span>
                   <Badge>{textOf(a, 'status')}</Badge>
                 </div>
               ))}
@@ -241,7 +232,7 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
             <CardContent className="space-y-2 text-sm">
               {hostelLeaves.length === 0 ? <p className="text-slate-500">No hostel leave requests.</p> : hostelLeaves.map((l, idx) => (
                 <div key={String(l.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
-                  <span>Student #{textOf(l, 'student_id')} · {textOf(l, 'reason')}</span>
+                  <span>{personName(l, `Student #${textOf(l, 'student_id')}`)} · {textOf(l, 'reason')}</span>
                   <Badge>{textOf(l, 'status')}</Badge>
                 </div>
               ))}
@@ -264,11 +255,14 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
         <div className="space-y-4">
           <Card>
             <CardHeader><CardTitle>Create Transport Route</CardTitle></CardHeader>
-            <CardContent className="flex flex-wrap gap-3">
-              <Input placeholder="Route name (e.g. Route A - Whitefield)" value={routeName} onChange={(e) => setRouteName(e.target.value)} className="max-w-md" />
-              <Button size="sm" disabled={busy || !routeName.trim()} onClick={() => void run('Transport route created.', async () => {
-                await eduApi.createTransportRoute(institutionId, { name: routeName.trim(), code: `RT-${Date.now().toString().slice(-4)}` });
+            <CardContent className="grid items-end gap-3 sm:grid-cols-4">
+              <Input placeholder="Route name (e.g. Route A)" value={routeName} onChange={(e) => setRouteName(e.target.value)} />
+              <Input placeholder="Code (e.g. RT-A)" value={routeCode} onChange={(e) => setRouteCode(e.target.value)} />
+              <Pick label="Campus" rows={branches} value={branchId} onChange={setChosenBranchId} />
+              <Button size="sm" disabled={busy || !routeName.trim() || !routeCode.trim() || !branchId} onClick={() => void run('Transport route created.', async () => {
+                await eduApi.createTransportRoute(institutionId, { name: routeName.trim(), code: routeCode.trim(), branchId });
                 setRouteName('');
+                setRouteCode('');
               })}>Add Route</Button>
             </CardContent>
           </Card>
@@ -301,7 +295,7 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
             <CardContent className="space-y-2 text-sm">
               {boardingLogs.length === 0 ? <p className="text-slate-500">No bus boarding events recorded yet.</p> : boardingLogs.slice(0, 10).map((log, idx) => (
                 <div key={String(log.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
-                  <span>Student #{textOf(log, 'student_id')} · Vehicle #{textOf(log, 'vehicle_id')}</span>
+                  <span>{personName(log, `Student #${textOf(log, 'student_id')}`)} · {textOf(log, 'route_name')} · {textOf(log, 'registration_number', 'vehicle_id')}</span>
                   <Badge>{textOf(log, 'event_type', 'status')}</Badge>
                 </div>
               ))}
@@ -335,7 +329,7 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
             <CardContent className="space-y-2 text-sm">
               {canteenOrders.length === 0 ? <p className="text-slate-500">No cashless canteen orders yet.</p> : canteenOrders.slice(0, 10).map((ord, idx) => (
                 <div key={String(ord.id ?? idx)} className="flex items-center justify-between rounded border p-2.5">
-                  <span>Order #{textOf(ord, 'id')} · Student #{textOf(ord, 'student_id')}</span>
+                  <span>Order #{textOf(ord, 'id')} · {personName(ord, `Student #${textOf(ord, 'student_id')}`)}</span>
                   <Badge>{textOf(ord, 'status')} · INR {textOf(ord, 'total_amount', 'total')}</Badge>
                 </div>
               ))}
@@ -411,8 +405,8 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
           <div className="space-y-2">
             {nurseVisits.map((v, idx) => (
               <Card key={String(v.id ?? idx)}><CardContent className="flex items-center justify-between p-4 text-sm">
-                <span>Student #{textOf(v, 'student_id')} · {textOf(v, 'complaint', 'symptoms', 'notes')}</span>
-                <Badge>{textOf(v, 'severity', 'outcome')}</Badge>
+                <span>{personName(v, `Student #${textOf(v, 'student_id')}`)} · {textOf(v, 'reason')}</span>
+                <Badge>{textOf(v, 'outcome').replaceAll('_', ' ')}</Badge>
               </CardContent></Card>
             ))}
           </div>
@@ -420,24 +414,7 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
       ) : null}
 
       {!loading && tab === 'discipline' ? (
-        <div className="space-y-4">
-          <Card>
-            <CardHeader><CardTitle>Log Discipline Incident</CardTitle></CardHeader>
-            <CardContent className="flex flex-wrap gap-3">
-              <Input placeholder="Incident summary" value={incidentNote} onChange={(e) => setIncidentNote(e.target.value)} className="max-w-md" />
-              <Button size="sm" disabled={busy || !incidentNote.trim()} onClick={() => void run('Incident recorded.', async () => {
-                await eduApi.createDisciplineIncident(institutionId, { description: incidentNote.trim(), severity: 'LOW' });
-                setIncidentNote('');
-              })}>Record Incident</Button>
-            </CardContent>
-          </Card>
-          {incidents.map((inc, idx) => (
-            <Card key={String(inc.id ?? idx)}><CardContent className="flex items-center justify-between p-4 text-sm">
-              <span>{textOf(inc, 'description', 'title')}</span>
-              <Badge variant="warning">{textOf(inc, 'severity', 'status')}</Badge>
-            </CardContent></Card>
-          ))}
-        </div>
+        <DisciplinePanel institutionId={institutionId} incidents={incidents} students={people.students} canManage={canManage} busy={busy} run={run} />
       ) : null}
 
       {!loading && tab === 'houses' ? (
@@ -465,24 +442,7 @@ export default function EducationCampusOpsFullPage({ institutionId, mode }: { in
 
       {!loading && tab === 'ptm' ? (
         <div className="grid gap-4 md:grid-cols-2">
-          <Card>
-            <CardHeader><CardTitle>Parent-Teacher Meeting Slots</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex gap-2">
-                <Input placeholder="Slot label (e.g. Sat 10:00 AM)" value={ptmSlotTime} onChange={(e) => setPtmSlotTime(e.target.value)} />
-                <Button size="sm" disabled={busy || !ptmSlotTime.trim()} onClick={() => void run('PTM slot published.', async () => {
-                  await eduApi.createPtmSlot(institutionId, { slotTime: ptmSlotTime.trim() });
-                  setPtmSlotTime('');
-                })}>Publish</Button>
-              </div>
-              {ptmSlots.map((slot, idx) => (
-                <div key={String(slot.id ?? idx)} className="flex items-center justify-between rounded border p-2.5 text-sm">
-                  <span>{textOf(slot, 'slotTime', 'slot_time', 'date')}</span>
-                  <Badge>{textOf(slot, 'status')}</Badge>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+          <PtmSlotsCard institutionId={institutionId} slots={ptmSlots} members={people.members} canManage={canManage} busy={busy} run={run} />
           <Card>
             <CardHeader><CardTitle>Campus Complaints ({complaints.length})</CardTitle></CardHeader>
             <CardContent className="space-y-2 text-sm">

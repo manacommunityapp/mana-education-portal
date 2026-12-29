@@ -4,7 +4,8 @@ import { PortalAccessProvider } from '@manacommunityapp/auth-sdk/react';
 import { createAnalyticsHubApi, createAuthApi, createMyAccessApi, ManaApiError, type EducationModuleState, type StoredUser } from '@manacommunityapp/api-sdk';
 import { AppShell, AuthPanel, Badge, Button, Card, CardContent, MyAccessView, NotificationBanner, PageHeader, PortalAnalyticsHubView, Spinner, StatCard, UserProfileMenu } from '@manacommunityapp/ui-kit';
 import { api, onUnauthorized } from './lib/api';
-import { eduApi } from './lib/edu';
+import { pickInstitution } from './lib/eduForms';
+import { eduApi, errorText } from './lib/edu';
 import { canAccessEducationItem, canAdminEducationAcademy, canManageEducationInstitutions, isEducationModuleEnabled, resolveAcademyTab, resolveEducationRoute } from './lib/eduHelpers';
 import EducationInstitutionsPage from './EducationInstitutionsPage';
 import EducationStudentsPage from './EducationStudentsPage';
@@ -28,11 +29,16 @@ const myAccess = createMyAccessApi(api);
 const analyticsApi = createAnalyticsHubApi(api);
 const accessRule = getPortalAccessRule(portalId);
 
+/** Pages that do not work on one chosen school. */
+const SCHOOL_FREE_ITEMS = new Set(['overview', 'institutions', 'parent-portal', 'student-portal', 'academy', 'academy-admin', 'analytics']);
+
 type Session = { status: 'loading' } | { status: 'signed-out' } | { status: 'ready'; user: StoredUser } | { status: 'error'; message: string };
 function errorMessage(error: unknown): string { return error instanceof Error ? error.message : 'Something went wrong. Please try again.'; }
 
 function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogout(): void; busy: boolean }) {
   const [selectedInstitutionId, setSelectedInstitutionId] = useState<number | null>(null);
+  const [schoolChecked, setSchoolChecked] = useState(false);
+  const [schoolProblem, setSchoolProblem] = useState('');
   const [moduleState, setModuleState] = useState<EducationModuleState | null>(null);
   const [pathname, setPathname] = useState(() => window.location.pathname);
 
@@ -63,6 +69,32 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
 
   const canAdminAcademy = canAdminEducationAcademy(user);
   const canManageInstitutions = canManageEducationInstitutions(user);
+  const canOpenInstitutions = canAccessEducationItem(user, 'institutions');
+  const schoolKey = `mana-education-school-${user.userId}`;
+
+  const selectInstitution = useCallback((id: number) => {
+    setSelectedInstitutionId(id);
+    try { window.sessionStorage.setItem(schoolKey, String(id)); } catch { /* Storage can be blocked; the choice then lasts until reload. */ }
+  }, [schoolKey]);
+
+  // Opening or reloading any page keeps the school chosen earlier in this tab.
+  useEffect(() => {
+    if (!canOpenInstitutions) {
+      setSchoolChecked(true);
+      return;
+    }
+    let current = true;
+    eduApi.listInstitutions()
+      .then((list) => {
+        if (!current) return;
+        let remembered: number | null = null;
+        try { remembered = Number(window.sessionStorage.getItem(schoolKey)) || null; } catch { /* Fall back to the first school. */ }
+        setSelectedInstitutionId((chosen) => chosen ?? pickInstitution(list.map((item) => Number(item.id)), remembered));
+      })
+      .catch((cause) => { if (current) setSchoolProblem(errorText(cause, 'Your schools could not be loaded.')); })
+      .finally(() => { if (current) setSchoolChecked(true); });
+    return () => { current = false; };
+  }, [canOpenInstitutions, schoolKey]);
 
   const rawNavGroups = [
     {
@@ -136,6 +168,7 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
   const activeItemId = resolveEducationRoute(pathname);
   const canAccessActive = canAccessEducationItem(user, activeItemId);
   const academyTab = resolveAcademyTab(pathname);
+  const waitingForSchool = !schoolChecked && !SCHOOL_FREE_ITEMS.has(activeItemId);
 
   return (
     <PortalAccessProvider
@@ -170,30 +203,34 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
           <PageHeader title="Access unavailable" description="Administrator permission is required to govern Community Academy." />
         ) : !canAccessActive ? (
           <PageHeader title="Access unavailable" description="Your current education role does not have access to this workspace." />
+        ) : !waitingForSchool && schoolProblem && !selectedInstitutionId && !SCHOOL_FREE_ITEMS.has(activeItemId) ? (
+          <NotificationBanner variant="error" title="Your school could not be opened">{schoolProblem} Reload the page to try again.</NotificationBanner>
+        ) : waitingForSchool ? (
+          <div className="grid min-h-36 place-items-center"><Spinner label="Opening your school" /></div>
         ) : activeItemId === 'institutions' ? (
-          <EducationInstitutionsPage selectedId={selectedInstitutionId} onSelect={setSelectedInstitutionId} canManage={canManageInstitutions} />
+          <EducationInstitutionsPage selectedId={selectedInstitutionId} onSelect={selectInstitution} canManage={canManageInstitutions} communityId={user.communityId} />
         ) : activeItemId === 'admissions' ? (
           <EducationAdmissionsPage institutionId={selectedInstitutionId} />
         ) : activeItemId === 'students' ? (
-          <EducationStudentsPage institutionId={selectedInstitutionId} />
+          <EducationStudentsPage institutionId={selectedInstitutionId} communityId={user.communityId} />
         ) : activeItemId === 'attendance' ? (
-          <EducationAttendancePage institutionId={selectedInstitutionId} />
+          <EducationAttendancePage institutionId={selectedInstitutionId} canManage={canManageInstitutions} />
         ) : activeItemId === 'academics' ? (
-          <EducationAcademicsPage institutionId={selectedInstitutionId} />
+          <EducationAcademicsPage institutionId={selectedInstitutionId} canManage={canManageInstitutions} />
         ) : activeItemId === 'exams' ? (
-          <EducationExamsLmsPage institutionId={selectedInstitutionId} mode="exams" />
+          <EducationExamsLmsPage institutionId={selectedInstitutionId} mode="exams" canManage={canManageInstitutions} userId={Number(user.userId)} />
         ) : activeItemId === 'lms' ? (
-          <EducationExamsLmsPage institutionId={selectedInstitutionId} mode="lms" />
+          <EducationExamsLmsPage institutionId={selectedInstitutionId} mode="lms" canManage={canManageInstitutions} userId={Number(user.userId)} />
         ) : activeItemId === 'finance' ? (
-          <EducationFinanceHrPage institutionId={selectedInstitutionId} mode="finance" />
+          <EducationFinanceHrPage institutionId={selectedInstitutionId} mode="finance" canManage={canManageInstitutions} />
         ) : activeItemId === 'hr' ? (
-          <EducationFinanceHrPage institutionId={selectedInstitutionId} mode="hr" />
+          <EducationFinanceHrPage institutionId={selectedInstitutionId} mode="hr" canManage={canManageInstitutions} />
         ) : activeItemId === 'campus-full' ? (
           <EducationCampusOpsFullPage institutionId={selectedInstitutionId} mode="campus" />
         ) : activeItemId === 'welfare' ? (
-          <EducationCampusOpsFullPage institutionId={selectedInstitutionId} mode="welfare" />
+          <EducationCampusOpsFullPage institutionId={selectedInstitutionId} mode="welfare" canManage={canManageInstitutions} />
         ) : activeItemId === 'campus-ops' ? (
-          <EducationCampusOpsPage institutionId={selectedInstitutionId} />
+          <EducationCampusOpsPage institutionId={selectedInstitutionId} canManage={canManageInstitutions} />
         ) : activeItemId === 'communication' ? (
           <EducationEcosystemCareerPage institutionId={selectedInstitutionId} mode="communication" />
         ) : activeItemId === 'ecosystem' ? (
@@ -244,13 +281,17 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <StatCard label="Account" value={user.fullName || user.email || user.userId} />
               <StatCard label="Community" value={user.communityName || (user.communityId ? `Community #${user.communityId}` : 'Not selected')} />
-              <StatCard label="Selected Institution" value={selectedInstitutionId ? `#${selectedInstitutionId}` : 'None selected'} />
+              {canOpenInstitutions ? <StatCard label="Selected Institution" value={selectedInstitutionId ? `#${selectedInstitutionId}` : 'None selected'} /> : null}
               <StatCard label="Active Modules" value={moduleState ? `${moduleState.enabledModules.length} / ${moduleState.allModules.length}` : 'All Ready'} helper={moduleState ? `Plan: ${moduleState.planName}` : user.status || 'Active'} />
             </div>
             <Card className="mt-6">
               <CardContent className="space-y-4 p-6">
                 <h2 className="font-semibold">School ERP Launchpad</h2>
-                <p className="text-sm text-slate-600">Select or register a school/college under Institutions, manage admissions & students, run exams, LMS, fees, campus operations, and configure dynamic SaaS modules & white-label microsites.</p>
+                <p className="text-sm text-slate-600">
+                  {canManageInstitutions
+                    ? <>Select or register a school/college under Institutions, manage admissions & students, run exams, LMS, fees, campus operations, and configure dynamic SaaS modules & white-label microsites.</>
+                    : 'Open the workspace for your role below.'}
+                </p>
                 <div className="flex flex-wrap gap-2">
                   {(
                     [

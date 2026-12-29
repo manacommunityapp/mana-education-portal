@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { EduRecord } from '@manacommunityapp/api-sdk';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Input, NotificationBanner, PageHeader, Spinner, StatCard } from '@manacommunityapp/ui-kit';
 import { eduApi, errorText, textOf } from '../lib/edu';
+import { currentYearId, loadProblems } from '../lib/eduForms';
+import { useSchoolSetup } from '../lib/useSchoolSetup';
+import { LoadProblem, Pick } from '../components/fields';
 
 type Tab = 'enquiries' | 'tests' | 'merit';
 
@@ -21,17 +24,25 @@ export default function EducationAdmissionsPage({ institutionId }: { institution
   const [contactPhone, setContactPhone] = useState('');
   const [targetGrade, setTargetGrade] = useState('');
   const [meritTitle, setMeritTitle] = useState('');
+  const [chosenBranchId, setChosenBranchId] = useState(0);
+  const [chosenYearId, setChosenYearId] = useState(0);
+  const [problem, setProblem] = useState('');
+  const setup = useSchoolSetup(institutionId);
+  const branchId = chosenBranchId || Number(setup.branches[0]?.id ?? 0);
+  const yearId = chosenYearId || currentYearId(setup.years);
 
   const load = useCallback(async () => {
     if (!institutionId) return;
     setLoading(true);
     try {
-      const [p, e, t, m] = await Promise.allSettled([
+      const results = await Promise.allSettled([
         eduApi.getAdmissionsPipeline(institutionId),
         eduApi.listEnquiries(institutionId),
         eduApi.listAdmissionTests(institutionId),
         eduApi.listMeritLists(institutionId),
       ]);
+      const [p, e, t, m] = results;
+      setProblem(loadProblems(results, ['the pipeline', 'enquiries', 'entrance tests', 'merit lists']));
       if (p.status === 'fulfilled') setPipeline(p.value);
       if (e.status === 'fulfilled') setEnquiries(e.value);
       if (t.status === 'fulfilled') setTests(t.value);
@@ -64,8 +75,10 @@ export default function EducationAdmissionsPage({ institutionId }: { institution
       await eduApi.createEnquiry(institutionId, {
         applicantName: applicantName.trim(),
         guardianName: guardianName.trim() || undefined,
-        contactPhone: contactPhone.trim() || undefined,
-        targetGrade: targetGrade.trim() || undefined,
+        phone: contactPhone.trim() || undefined,
+        targetClassName: targetGrade.trim() || undefined,
+        branchId,
+        academicYearId: yearId || undefined,
       });
       setApplicantName('');
       setGuardianName('');
@@ -83,9 +96,10 @@ export default function EducationAdmissionsPage({ institutionId }: { institution
       <PageHeader
         title="Admissions CRM & Funnel"
         description="Track enquiries, entrance tests, interviews, merit lists, and student conversion."
-        actions={<Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>Refresh</Button>}
+        actions={<Button size="sm" variant="outline" onClick={() => void Promise.all([load(), setup.reload()])} disabled={loading}>Refresh</Button>}
       />
       {notice ? <NotificationBanner variant={notice.variant} onDismiss={() => setNotice(null)}>{notice.text}</NotificationBanner> : null}
+      <LoadProblem text={[setup.problem, problem].filter(Boolean).join(' ')} />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total Enquiries" value={enquiries.length} helper={`Pipeline total: ${textOf(pipeline, 'total', 'totalEnquiries')}`} />
@@ -112,8 +126,10 @@ export default function EducationAdmissionsPage({ institutionId }: { institution
                 <Input placeholder="Parent / Guardian name" value={guardianName} onChange={(e) => setGuardianName(e.target.value)} />
                 <Input placeholder="Contact phone" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
                 <Input placeholder="Target grade / class" value={targetGrade} onChange={(e) => setTargetGrade(e.target.value)} />
+                <Pick label="Campus" rows={setup.branches} value={branchId} onChange={setChosenBranchId} />
+                <Pick label="Academic year" rows={setup.years} value={yearId} onChange={setChosenYearId} />
                 <div className="sm:col-span-2 lg:col-span-4">
-                  <Button type="submit" size="sm" disabled={busy}>Log Enquiry</Button>
+                  <Button type="submit" size="sm" disabled={busy || !branchId}>Log Enquiry</Button>
                 </div>
               </form>
             </CardContent>
@@ -129,12 +145,12 @@ export default function EducationAdmissionsPage({ institutionId }: { institution
                       <div>
                         <p className="font-semibold">{textOf(enq, 'applicant_name', 'applicantName', 'student_name')}</p>
                         <p className="text-xs text-slate-500">
-                          Guardian: {textOf(enq, 'guardian_name', 'guardianName')} · Phone: {textOf(enq, 'contact_phone', 'contactPhone')} · Grade: {textOf(enq, 'target_grade', 'targetGrade')}
+                          Guardian: {textOf(enq, 'guardian_name', 'guardianName')} · Phone: {textOf(enq, 'phone')} · Grade: {textOf(enq, 'target_class_name')}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge>{textOf(enq, 'status')}</Badge>
-                        {id > 0 ? (
+                        {id > 0 && !enq.converted_student_id ? (
                           <>
                             <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('Moved enquiry to SHORTLISTED.', () => eduApi.updateEnquiryStatus(institutionId, id, { status: 'SHORTLISTED' }))}>Shortlist</Button>
                             <Button size="sm" disabled={busy} onClick={() => void run('Converted enquiry to student.', () => eduApi.convertEnquiry(institutionId, id))}>Convert to Student</Button>
@@ -169,11 +185,13 @@ export default function EducationAdmissionsPage({ institutionId }: { institution
       {!loading && tab === 'merit' ? (
         <div className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>Publish Merit List</CardTitle></CardHeader>
-            <CardContent className="flex flex-wrap gap-3">
+            <CardHeader><CardTitle>New Merit List</CardTitle></CardHeader>
+            <CardContent className="flex flex-wrap items-end gap-3">
+              <Pick label="Campus" rows={setup.branches} value={branchId} onChange={setChosenBranchId} />
+              <Pick label="Academic year" rows={setup.years} value={yearId} onChange={setChosenYearId} />
               <Input placeholder="Merit list title (e.g. Grade 1 Round 1)" value={meritTitle} onChange={(e) => setMeritTitle(e.target.value)} className="max-w-md" />
-              <Button size="sm" disabled={busy || !meritTitle.trim()} onClick={() => void run('Merit list created.', async () => {
-                await eduApi.createMeritList(institutionId, { title: meritTitle.trim() });
+              <Button size="sm" disabled={busy || !meritTitle.trim() || !branchId || !yearId} onClick={() => void run('Merit list created.', async () => {
+                await eduApi.createMeritList(institutionId, { title: meritTitle.trim(), branchId, academicYearId: yearId });
                 setMeritTitle('');
               })}>Create Merit List</Button>
             </CardContent>
@@ -182,7 +200,7 @@ export default function EducationAdmissionsPage({ institutionId }: { institution
             <Card key={String(m.id ?? idx)}>
               <CardContent className="flex items-center justify-between p-4 text-sm">
                 <span className="font-medium">{textOf(m, 'title', 'name')}</span>
-                <Badge>{textOf(m, 'status')}</Badge>
+                <Badge variant={m.published === true ? 'success' : 'default'}>{m.published === true ? 'Published' : 'Draft'}</Badge>
               </CardContent>
             </Card>
           ))}

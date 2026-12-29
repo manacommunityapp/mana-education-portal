@@ -1,20 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortalModulesApi, type PortalRecord } from '@manacommunityapp/api-sdk';
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Input, NotificationBanner, PageHeader, Spinner, StatCard } from '@manacommunityapp/ui-kit';
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, NotificationBanner, PageHeader, Spinner, StatCard } from '@manacommunityapp/ui-kit';
 import { api } from './lib/api';
+import { eduApi, textOf } from './lib/edu';
+import { job, loadJobs, outstandingAmount } from './lib/eduForms';
+import { useSchoolPeople } from './lib/useSchoolPeople';
+import { LoadProblem } from './components/fields';
+import { DisciplinePanel, PtmSlotsCard } from './components/welfare';
 
 const ext = createPortalModulesApi(api);
 type CampusTab = 'finance' | 'discipline' | 'ptm-complaints' | 'transport';
 
-function textOf(row: PortalRecord, ...keys: string[]): string {
-  for (const key of keys) {
-    const v = row[key];
-    if (v !== undefined && v !== null && String(v).trim() !== '') return String(v);
-  }
-  return '-';
-}
-
-export default function EducationCampusOpsPage({ institutionId }: { institutionId: number | null }) {
+export default function EducationCampusOpsPage({ institutionId, canManage = true }: { institutionId: number | null; canManage?: boolean }) {
   const [tab, setTab] = useState<CampusTab>('finance');
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -28,29 +25,22 @@ export default function EducationCampusOpsPage({ institutionId }: { institutionI
   const [buses, setBuses] = useState<PortalRecord[]>([]);
   const [routes, setRoutes] = useState<PortalRecord[]>([]);
 
-  const [incidentNote, setIncidentNote] = useState('');
-  const [ptmDate, setPtmDate] = useState('');
+  const [problem, setProblem] = useState('');
+  const people = useSchoolPeople(institutionId, canManage);
 
   const loadAll = useCallback(async () => {
     if (!institutionId) return;
     setLoading(true);
     try {
-      const res = await Promise.allSettled([
-        ext.listEducationFinanceDues(institutionId),
-        ext.getEducationFinanceSummary(institutionId),
-        ext.listEducationDisciplineIncidents(institutionId),
-        ext.listEducationPtmSlots(institutionId),
-        ext.listEducationComplaints(institutionId),
-        ext.listSchoolBuses(),
-        ext.listSchoolBusRoutes(),
-      ]);
-      if (res[0].status === 'fulfilled') setDues(res[0].value);
-      if (res[1].status === 'fulfilled') setFeeSummary(res[1].value);
-      if (res[2].status === 'fulfilled') setIncidents(res[2].value);
-      if (res[3].status === 'fulfilled') setPtmSlots(res[3].value);
-      if (res[4].status === 'fulfilled') setComplaints(res[4].value);
-      if (res[5].status === 'fulfilled') setBuses(res[5].value);
-      if (res[6].status === 'fulfilled') setRoutes(res[6].value);
+      setProblem(await loadJobs([
+        job('fee dues', ext.listEducationFinanceDues(institutionId), setDues, []),
+        job('the fee summary', eduApi.getFinanceSummary(institutionId), setFeeSummary, {}),
+        job('discipline incidents', ext.listEducationDisciplineIncidents(institutionId), setIncidents, []),
+        job('meeting slots', ext.listEducationPtmSlots(institutionId), setPtmSlots, []),
+        job('complaints', ext.listEducationComplaints(institutionId), setComplaints, []),
+        job('school buses', ext.listSchoolBuses(), setBuses, []),
+        job('bus routes', ext.listSchoolBusRoutes(), setRoutes, []),
+      ]));
     } finally {
       setLoading(false);
     }
@@ -79,14 +69,15 @@ export default function EducationCampusOpsPage({ institutionId }: { institutionI
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Campus Fees, Discipline, PTM & School Transport (#${institutionId})`}
+        title="Campus Fees, Discipline, PTM & School Transport"
         description="Manage student fee dues & billing runs, behavioral incidents, parent-teacher meeting slots, campus complaints, and school bus fleet."
       />
 
       {notice && <NotificationBanner variant={notice.variant} onDismiss={() => setNotice(null)}>{notice.text}</NotificationBanner>}
+      <LoadProblem text={[problem, people.problem].filter(Boolean).join(' ')} />
 
       <div className="grid gap-4 md:grid-cols-4">
-        <StatCard label="Pending Fee Dues" value={dues.length} helper={`Collected: INR ${textOf(feeSummary, 'totalCollected', 'paidAmount')}`} />
+        <StatCard label="Pending Fee Dues" value={dues.length} helper={`Collected: INR ${textOf((feeSummary.fees ?? {}) as PortalRecord, 'collected')}`} />
         <StatCard label="Discipline Reports" value={incidents.length} />
         <StatCard label="PTM Slots" value={ptmSlots.length} helper={`Complaints: ${complaints.length}`} />
         <StatCard label="School Buses" value={buses.length} helper={`Routes: ${routes.length}`} />
@@ -115,8 +106,8 @@ export default function EducationCampusOpsPage({ institutionId }: { institutionI
           <div className="grid gap-3 md:grid-cols-2">
             {dues.length === 0 ? <EmptyState title="No fee dues" description="Generated student fee invoices appear here." /> : dues.map((d, idx) => (
               <Card key={String(d.id ?? idx)}><CardContent className="flex items-center justify-between p-4 text-sm">
-                <div><p className="font-semibold">{textOf(d, 'studentName', 'feeTitle')}</p><p className="text-xs text-slate-500">Due: {textOf(d, 'dueDate')}</p></div>
-                <Badge>INR {textOf(d, 'amount', 'dueAmount')}</Badge>
+                <div><p className="font-semibold">{textOf(d, 'customer_name', 'invoice_code')}</p><p className="text-xs text-slate-500">Due: {textOf(d, 'due_date')}</p></div>
+                <Badge>INR {outstandingAmount(d)}</Badge>
               </CardContent></Card>
             ))}
           </div>
@@ -124,48 +115,12 @@ export default function EducationCampusOpsPage({ institutionId }: { institutionI
       )}
 
       {!loading && tab === 'discipline' && (
-        <div className="space-y-4">
-          <Card>
-            <CardHeader><CardTitle>Log Student Discipline Incident</CardTitle></CardHeader>
-            <CardContent className="flex flex-wrap gap-3">
-              <Input placeholder="Incident summary" value={incidentNote} onChange={(e) => setIncidentNote(e.target.value)} className="max-w-md" />
-              <Button disabled={busy || !incidentNote.trim()} onClick={() => void runAction('Incident recorded.', async () => {
-                await ext.createEducationDisciplineIncident(institutionId, { description: incidentNote.trim(), severity: 'LOW' });
-                setIncidentNote('');
-              })}>Record Incident</Button>
-            </CardContent>
-          </Card>
-          <div className="grid gap-3 md:grid-cols-2">
-            {incidents.map((inc, idx) => (
-              <Card key={String(inc.id ?? idx)}><CardContent className="flex items-center justify-between p-4 text-sm">
-                <span>{textOf(inc, 'description', 'title')}</span>
-                <Badge variant="warning">{textOf(inc, 'severity', 'status')}</Badge>
-              </CardContent></Card>
-            ))}
-          </div>
-        </div>
+        <DisciplinePanel institutionId={institutionId} incidents={incidents} students={people.students} canManage={canManage} busy={busy} run={runAction} />
       )}
 
       {!loading && tab === 'ptm-complaints' && (
         <div className="grid gap-4 md:grid-cols-2">
-          <Card>
-            <CardHeader><CardTitle>Parent-Teacher Meeting Slots</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex gap-2">
-                <Input placeholder="Slot label (e.g. Sat 10:00 AM)" value={ptmDate} onChange={(e) => setPtmDate(e.target.value)} />
-                <Button disabled={busy || !ptmDate.trim()} onClick={() => void runAction('PTM slot created.', async () => {
-                  await ext.createEducationPtmSlot(institutionId, { slotTime: ptmDate.trim() });
-                  setPtmDate('');
-                })}>Publish Slot</Button>
-              </div>
-              {ptmSlots.map((slot, idx) => (
-                <div key={String(slot.id ?? idx)} className="flex items-center justify-between rounded-lg border p-2.5 text-sm">
-                  <span>{textOf(slot, 'slotTime', 'date')}</span>
-                  <Badge>{textOf(slot, 'status')}</Badge>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+          <PtmSlotsCard institutionId={institutionId} slots={ptmSlots} members={people.members} canManage={canManage} busy={busy} run={runAction} />
 
           <Card>
             <CardHeader><CardTitle>Parent & Student Complaints</CardTitle></CardHeader>
