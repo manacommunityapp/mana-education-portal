@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { getPortalAccessRule } from '@manacommunityapp/auth-sdk';
 import { PortalAccessProvider } from '@manacommunityapp/auth-sdk/react';
-import { createAnalyticsHubApi, createAuthApi, createMyAccessApi, ManaApiError, type EducationModuleState, type StoredUser } from '@manacommunityapp/api-sdk';
-import { AppShell, AuthPanel, Badge, Button, Card, CardContent, MyAccessView, NotificationBanner, PageHeader, PortalAnalyticsHubView, Spinner, StatCard, UserProfileMenu } from '@manacommunityapp/ui-kit';
+import { createAnalyticsHubApi, createAuthApi, createMyAccessApi, ManaApiError, type EduRecord, type EducationModuleState, type StoredUser } from '@manacommunityapp/api-sdk';
+import { AuthPanel, Button, Card, CardContent, MyAccessView, NotificationBanner, PageHeader, PortalAnalyticsHubView, Spinner, UserProfileMenu } from '@manacommunityapp/ui-kit';
 import { api, onUnauthorized } from './lib/api';
 import { pickInstitution } from './lib/eduForms';
-import { eduApi, errorText } from './lib/edu';
+import { eduApi, errorText, textOf } from './lib/edu';
 import { canAccessEducationItem, canAdminEducationAcademy, canManageEducationInstitutions, isEducationModuleEnabled, resolveAcademyTab, resolveEducationRoute } from './lib/eduHelpers';
+import { EducationShell, type EducationNavGroup } from './components/EducationShell';
+import { ShieldCheckIcon } from './components/EduIcons';
+import EducationOverviewPage from './pages/EducationOverviewPage';
 import EducationInstitutionsPage from './EducationInstitutionsPage';
 import EducationStudentsPage from './EducationStudentsPage';
 import EducationAcademicsPage from './EducationAcademicsPage';
@@ -22,7 +25,6 @@ import EducationGovernancePage from './pages/EducationGovernancePage';
 import EducationRolePortalsPage from './pages/EducationRolePortalsPage';
 import './index.css';
 
-const portalName = 'Mana Education Portal';
 const portalId = 'education' as const;
 const auth = createAuthApi(api);
 const myAccess = createMyAccessApi(api);
@@ -36,6 +38,7 @@ type Session = { status: 'loading' } | { status: 'signed-out' } | { status: 'rea
 function errorMessage(error: unknown): string { return error instanceof Error ? error.message : 'Something went wrong. Please try again.'; }
 
 function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogout(): void; busy: boolean }) {
+  const [institutions, setInstitutions] = useState<EduRecord[]>([]);
   const [selectedInstitutionId, setSelectedInstitutionId] = useState<number | null>(null);
   const [schoolChecked, setSchoolChecked] = useState(false);
   const [schoolProblem, setSchoolProblem] = useState('');
@@ -77,16 +80,16 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
     try { window.sessionStorage.setItem(schoolKey, String(id)); } catch { /* Storage can be blocked; the choice then lasts until reload. */ }
   }, [schoolKey]);
 
-  // Opening or reloading any page keeps the school chosen earlier in this tab.
-  useEffect(() => {
+  const loadInstitutions = useCallback(() => {
     if (!canOpenInstitutions) {
       setSchoolChecked(true);
-      return;
+      return () => {};
     }
     let current = true;
     eduApi.listInstitutions()
       .then((list) => {
         if (!current) return;
+        setInstitutions(list);
         let remembered: number | null = null;
         try { remembered = Number(window.sessionStorage.getItem(schoolKey)) || null; } catch { /* Fall back to the first school. */ }
         setSelectedInstitutionId((chosen) => chosen ?? pickInstitution(list.map((item) => Number(item.id)), remembered));
@@ -96,7 +99,18 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
     return () => { current = false; };
   }, [canOpenInstitutions, schoolKey]);
 
-  const rawNavGroups = [
+  // Opening or reloading any page keeps the school chosen earlier in this tab.
+  useEffect(() => loadInstitutions(), [loadInstitutions]);
+
+  const selectedInstitution = useMemo(
+    () => institutions.find((item) => Number(item.id) === selectedInstitutionId) ?? null,
+    [institutions, selectedInstitutionId],
+  );
+  const selectedInstitutionName = selectedInstitution
+    ? textOf(selectedInstitution, 'name', 'title', 'code')
+    : undefined;
+
+  const rawNavGroups: EducationNavGroup[] = [
     {
       id: 'portals',
       title: 'Role Workspaces',
@@ -112,7 +126,14 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
       title: 'Institution & Students',
       items: [
         { id: 'institutions', label: 'Institutions', href: '/institutions' },
-        { id: 'admissions', label: 'Admissions CRM', href: '/admissions', disabled: !isModuleEnabled('ADMISSIONS_PLUS') },
+        {
+          id: 'admissions',
+          label: 'Admissions CRM',
+          href: '/admissions',
+          accentTone: 'warning',
+          disabled: !isModuleEnabled('ADMISSIONS_PLUS'),
+          disabledReason: 'Requires Admissions CRM module entitlement',
+        },
         { id: 'students', label: 'Students', href: '/students' },
         { id: 'attendance', label: 'Attendance & Devices', href: '/attendance' },
       ],
@@ -122,17 +143,41 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
       title: 'Academics & Learning',
       items: [
         { id: 'academics', label: 'Academics & Courses', href: '/academics' },
-        { id: 'exams', label: 'Examinations & Holistic', href: '/exams', disabled: !isModuleEnabled('EXAMS') },
-        { id: 'lms', label: 'Learning / LMS & Buddy', href: '/lms', disabled: !isModuleEnabled('LMS') },
+        {
+          id: 'exams',
+          label: 'Examinations & Holistic',
+          href: '/exams',
+          disabled: !isModuleEnabled('EXAMS'),
+          disabledReason: 'Requires Examinations module entitlement',
+        },
+        {
+          id: 'lms',
+          label: 'Learning / LMS & Buddy',
+          href: '/lms',
+          disabled: !isModuleEnabled('LMS'),
+          disabledReason: 'Requires LMS module entitlement',
+        },
       ],
     },
     {
       id: 'operations',
       title: 'Finance, HR & Campus',
       items: [
-        { id: 'finance', label: 'Fees & Finance', href: '/finance' },
-        { id: 'hr', label: 'HR & Payroll', href: '/hr', disabled: !isModuleEnabled('PAYROLL') && !isModuleEnabled('HR_BRIDGE') },
-        { id: 'campus-full', label: 'Campus Operations', href: '/campus', disabled: !isModuleEnabled('LIBRARY') && !isModuleEnabled('HOSTEL') && !isModuleEnabled('TRANSPORT') },
+        { id: 'finance', label: 'Fees & Finance', href: '/finance', accentTone: 'success' },
+        {
+          id: 'hr',
+          label: 'HR & Payroll',
+          href: '/hr',
+          disabled: !isModuleEnabled('PAYROLL') && !isModuleEnabled('HR_BRIDGE'),
+          disabledReason: 'Requires Payroll or HR Bridge entitlement',
+        },
+        {
+          id: 'campus-full',
+          label: 'Campus Operations',
+          href: '/campus',
+          disabled: !isModuleEnabled('LIBRARY') && !isModuleEnabled('HOSTEL') && !isModuleEnabled('TRANSPORT'),
+          disabledReason: 'Requires Library, Hostel, or Transport entitlement',
+        },
         { id: 'welfare', label: 'Welfare, Houses & PTM', href: '/welfare' },
         { id: 'campus-ops', label: 'Fees, Discipline & Bus', href: '/campus-ops' },
       ],
@@ -170,6 +215,29 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
   const academyTab = resolveAcademyTab(pathname);
   const waitingForSchool = !schoolChecked && !SCHOOL_FREE_ITEMS.has(activeItemId);
 
+  const planBadge = (
+    <span
+      role="status"
+      className="inline-flex items-center gap-1.5 rounded-full bg-[var(--edu-surface-container)] px-2.5 py-1 text-xs font-semibold text-[var(--muted-foreground)] whitespace-nowrap"
+    >
+      <ShieldCheckIcon className="h-3.5 w-3.5 text-[var(--primary)]" />
+      <span>
+        {moduleState
+          ? `${moduleState.planName || moduleState.planCode} • ${moduleState.enabledModules.length}/${moduleState.allModules.length} Modules`
+          : 'Education Workspace'}
+      </span>
+    </span>
+  );
+
+  const mobilePlanBadge = (
+    <span
+      role="status"
+      className="inline-flex items-center rounded-full bg-[var(--edu-surface-container)] px-2 py-0.5 text-[11px] font-semibold text-[var(--muted-foreground)] whitespace-nowrap"
+    >
+      {moduleState ? moduleState.planName || moduleState.planCode : 'Portal'}
+    </span>
+  );
+
   return (
     <PortalAccessProvider
       portal={portalId}
@@ -178,22 +246,22 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
       fallback={<main className="grid min-h-screen place-items-center"><Spinner label="Verifying education portal access" /></main>}
       denied={(decision) => <main className="mx-auto grid min-h-screen max-w-xl place-items-center p-6"><Card><CardContent className="space-y-4 p-6"><PageHeader title="Education workspace unavailable" description={decision.message} />{decision.reason === 'role_or_permission_required' ? <MyAccessView client={myAccess} /> : null}<Button variant="outline" onClick={onLogout} disabled={busy}>Sign out</Button></CardContent></Card></main>}
     >
-      <AppShell
-        brand={<span className="font-bold tracking-tight text-white">Mana</span>}
-        portalName={portalName}
-        sidebarVariant="brand"
-        activeItemId={activeItemId}
+      <EducationShell
         navGroups={navGroups}
+        activeItemId={activeItemId}
         onNavigate={navigate}
-        headerActions={
-          moduleState ? <Badge variant="success">{moduleState.planCode} · {moduleState.enabledModules.length} modules</Badge> : <Badge variant="success">Education workspace</Badge>
-        }
+        institutions={institutions}
+        selectedInstitutionId={selectedInstitutionId}
+        onSelectInstitution={selectInstitution}
+        canSwitchInstitution={canOpenInstitutions}
+        planBadge={planBadge}
+        mobilePlanBadge={mobilePlanBadge}
         userMenu={
           <UserProfileMenu
             name={user.fullName || user.email || String(user.userId)}
             email={user.email}
             roleLabel={user.role || 'Education'}
-            contextLabel={selectedInstitutionId ? `Institution #${selectedInstitutionId}` : (user.communityName || 'Education workspace')}
+            contextLabel={selectedInstitutionName || (user.communityName || 'Education workspace')}
             onLogout={onLogout}
             busy={busy}
           />
@@ -208,11 +276,23 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
         ) : waitingForSchool ? (
           <div className="grid min-h-36 place-items-center"><Spinner label="Opening your school" /></div>
         ) : activeItemId === 'institutions' ? (
-          <EducationInstitutionsPage selectedId={selectedInstitutionId} onSelect={selectInstitution} canManage={canManageInstitutions} communityId={user.communityId} />
+          <EducationInstitutionsPage
+            selectedId={selectedInstitutionId}
+            onSelect={(id) => {
+              selectInstitution(id);
+              loadInstitutions();
+            }}
+            canManage={canManageInstitutions}
+            communityId={user.communityId}
+          />
         ) : activeItemId === 'admissions' ? (
           <EducationAdmissionsPage institutionId={selectedInstitutionId} />
         ) : activeItemId === 'students' ? (
-          <EducationStudentsPage institutionId={selectedInstitutionId} communityId={user.communityId} />
+          <EducationStudentsPage
+            institutionId={selectedInstitutionId}
+            institutionName={selectedInstitutionName}
+            communityId={user.communityId}
+          />
         ) : activeItemId === 'attendance' ? (
           <EducationAttendancePage institutionId={selectedInstitutionId} canManage={canManageInstitutions} />
         ) : activeItemId === 'academics' ? (
@@ -276,57 +356,18 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
             canAdmin={canAdminAcademy}
           />
         ) : (
-          <>
-            <PageHeader title={portalName} description="Unified Multi-School ERP workspace for institutions, teachers, parents, and students." />
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <StatCard label="Account" value={user.fullName || user.email || user.userId} />
-              <StatCard label="Community" value={user.communityName || (user.communityId ? `Community #${user.communityId}` : 'Not selected')} />
-              {canOpenInstitutions ? <StatCard label="Selected Institution" value={selectedInstitutionId ? `#${selectedInstitutionId}` : 'None selected'} /> : null}
-              <StatCard label="Active Modules" value={moduleState ? `${moduleState.enabledModules.length} / ${moduleState.allModules.length}` : 'All Ready'} helper={moduleState ? `Plan: ${moduleState.planName}` : user.status || 'Active'} />
-            </div>
-            <Card className="mt-6">
-              <CardContent className="space-y-4 p-6">
-                <h2 className="font-semibold">School ERP Launchpad</h2>
-                <p className="text-sm text-slate-600">
-                  {canManageInstitutions
-                    ? <>Select or register a school/college under Institutions, manage admissions & students, run exams, LMS, fees, campus operations, and configure dynamic SaaS modules & white-label microsites.</>
-                    : 'Open the workspace for your role below.'}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {(
-                    [
-                      ['institutions', 'Manage institutions', 'primary'],
-                      ['admissions', 'Admissions CRM', 'outline'],
-                      ['students', 'Student directory', 'outline'],
-                      ['academics', 'Academics & courses', 'outline'],
-                      ['exams', 'Exams & Holistic Cards', 'outline'],
-                      ['finance', 'Fees & Finance', 'outline'],
-                      ['rbac', 'Roles & Permissions', 'outline'],
-                      ['settings', 'Modules & Branding', 'outline'],
-                      ['academy', 'Community Academy', 'outline'],
-                      ['analytics', 'Analytics Hub', 'outline'],
-                      ['teacher-portal', 'Open Teacher Portal', 'outline'],
-                      ['parent-portal', 'Open Parent Portal', 'outline'],
-                      ['student-portal', 'Open Student Portal', 'outline'],
-                    ] as const
-                  )
-                    .filter(([id]) => canAccessEducationItem(user, id))
-                    .map(([id, label, variant]) => (
-                      <Button
-                        key={id}
-                        size="sm"
-                        variant={variant}
-                        onClick={() => navigate({ href: id === 'teacher-portal' ? '/teacher' : id === 'parent-portal' ? '/parent' : id === 'student-portal' ? '/student' : `/${id}` })}
-                      >
-                        {label}
-                      </Button>
-                    ))}
-                </div>
-              </CardContent>
-            </Card>
-          </>
+          <EducationOverviewPage
+            user={user}
+            institutions={institutions}
+            selectedInstitutionId={selectedInstitutionId}
+            onSelectInstitution={selectInstitution}
+            moduleState={moduleState}
+            canManageInstitutions={canManageInstitutions}
+            canAdminAcademy={canAdminAcademy}
+            onNavigate={(href) => navigate({ href })}
+          />
         )}
-      </AppShell>
+      </EducationShell>
     </PortalAccessProvider>
   );
 }

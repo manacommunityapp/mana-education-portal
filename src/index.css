@@ -1,3 +1,154 @@
 @import 'tailwindcss';
 @import '@manacommunityapp/ui-kit/tokens.css';
 @source '../node_modules/@manacommunityapp/ui-kit/src/**/*.{ts,tsx}';
+
+/*
+ * Mana Education Portal — Stitch Design System Overrides
+ * Palette: Academic Indigo Sidebar (#1E1B4B → #4C1D95), Sapphire Blue (#004AC6),
+ * Community Mint (#006247 / #E6FAF5), Saffron Amber (#855300 / #FEF3C7),
+ * Cool Periwinkle Canvas (#F0F4FF), Hairline Borders (#C3C6D7).
+ */
+:root {
+  --mana-bg-base: #f0f4ff;
+  --mana-bg-card: #ffffff;
+  --mana-bg-elevated: #f2f3ff;
+  --mana-bg-input: #ffffff;
+
+  --mana-border: #c3c6d7;
+  --mana-border-hover: #6e7180;
+
+  --mana-text-primary: #131b2e;
+  --mana-text-muted: #434655;
+  --mana-text-dim: #6e7180;
+
+  --mana-accent: #004ac6;
+  --mana-accent-hover: #2563eb;
+  --mana-accent-pressed: #003999;
+  --mana-accent-glow: rgba(0, 74, 198, 0.14);
+  --mana-accent-soft: #eaedff;
+  --hero-gradient: linear-gradient(180deg, #1e1b4b 0%, #312e81 55%, #4c1d95 100%);
+
+  --mana-success: #006247;
+  --mana-danger: #ba1a1a;
+  --mana-info: #004ac6;
+  --mana-warning: #855300;
+
+  --background: var(--mana-bg-base);
+  --foreground: var(--mana-text-primary);
+  --card: var(--mana-bg-card);
+  --card-foreground: var(--mana-text-primary);
+  --popover: var(--mana-bg-card);
+  --popover-foreground: var(--mana-text-primary);
+  --primary: var(--mana-accent);
+  --primary-foreground: #ffffff;
+  --secondary: #f2f3ff;
+  --secondary-foreground: #131b2e;
+  --muted: var(--mana-bg-elevated);
+  --muted-foreground: var(--mana-text-muted);
+  --accent: #eaedff;
+  --accent-foreground: #004ac6;
+  --destructive: var(--mana-danger);
+  --destructive-foreground: #ffffff;
+  --success: var(--mana-success);
+  --warning: var(--mana-warning);
+  --info: var(--mana-info);
+  --border: var(--mana-border);
+  --input-background: var(--mana-bg-input);
+  --ring: #004ac6;
+  --radius: 0.5rem;
+
+  /* Stitch Semantic Containers */
+  --edu-surface: #faf8ff;
+  --edu-surface-dim: #e1e5f5;
+  --edu-surface-container: #eaedff;
+  --edu-surface-low: #f2f3ff;
+  --edu-surface-high: #e1e5f5;
+  --edu-primary-tint: #eaedff;
+  --edu-on-primary-tint: #004ac6;
+  --edu-success-bg: #e6faf5;
+  --edu-success-fg: #00513b;
+  --edu-success-dot: #006247;
+  --edu-success-accent: #00d09c;
+  --edu-warning-bg: #fef3c7;
+  --edu-warning-fg: #684000;
+  --edu-warning-dot: #855300;
+  --edu-warning-accent: #fea619;
+  --edu-error-bg: #ffdad6;
+  --edu-error-fg: #93000a;
+  --edu-error-dot: #ba1a1a;
+
+  --sidebar: #1e1b4b;
+  --sidebar-foreground: #eef0ff;
+  --sidebar-primary: #004ac6;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(255, 255, 255, 0.1);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+  --sidebar-muted: #b4c5ff;
+
+  --mana-font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --mana-font-heading: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --mana-font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+}
+
+.dark {
+  --mana-bg-base: #0d0d2b;
+  --mana-bg-card: #16143a;
+  --mana-bg-elevated: #1e1b4b;
+  --mana-bg-input: #16143a;
+  --mana-border: #3730a3;
+  --mana-border-hover: #818cf8;
+  --mana-text-primary: #eef0ff;
+  --mana-text-muted: #b4c5ff;
+  --mana-text-dim: #818cf8;
+  --mana-accent: #b4c5ff;
+  --mana-accent-hover: #2563eb;
+  --mana-accent-soft: #312e81;
+
+  --background: var(--mana-bg-base);
+  --foreground: var(--mana-text-primary);
+  --card: var(--mana-bg-card);
+  --card-foreground: var(--mana-text-primary);
+  --muted: var(--mana-bg-elevated);
+  --muted-foreground: var(--mana-text-muted);
+  --accent: #312e81;
+  --accent-foreground: #eef0ff;
+  --border: var(--mana-border);
+
+  --edu-surface: #1e1b4b;
+  --edu-surface-dim: #16143a;
+  --edu-surface-container: #26235c;
+  --edu-surface-low: #1e1b4b;
+  --edu-surface-high: #312e81;
+  --edu-primary-tint: #312e81;
+  --edu-on-primary-tint: #eef0ff;
+  --edu-success-bg: #00513b;
+  --edu-success-fg: #e6faf5;
+  --edu-success-dot: #00d09c;
+  --edu-warning-bg: #684000;
+  --edu-warning-fg: #fef3c7;
+  --edu-warning-dot: #fea619;
+  --edu-error-bg: #93000a;
+  --edu-error-fg: #ffdad6;
+  --edu-error-dot: #ffb4ab;
+}
+
+/* Flat tonal layering & crisp 1px hairline elevation from Stitch DESIGN.md */
+.edu-card-shadow {
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+}
+
+.edu-mono {
+  font-family: var(--mana-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-hover-lift {
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out, border-color 120ms ease-out;
+}
+
+.card-hover-lift:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px -2px rgba(19, 27, 46, 0.06);
+  border-color: var(--mana-accent);
+}

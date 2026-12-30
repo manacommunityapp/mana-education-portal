@@ -4,12 +4,12 @@ import { NotificationBanner } from '@manacommunityapp/ui-kit';
 import { textOf } from '../lib/edu';
 import { personName } from '../lib/eduForms';
 
-export const selectClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
+export const selectClass = 'w-full min-h-10 rounded-lg border border-[var(--border)] bg-[var(--input-background)] px-3 py-2 text-sm text-[var(--foreground)] focus:border-[var(--primary)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)] transition-colors duration-150';
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="block space-y-1 text-sm">
-      <span className="font-medium text-slate-700">{label}</span>
+    <label className="block space-y-1.5 text-sm">
+      <span className="font-medium text-[var(--foreground)]">{label}</span>
       {children}
     </label>
   );
