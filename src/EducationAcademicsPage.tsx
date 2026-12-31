@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { createAutomationApi, createHubApi, type EduRecord } from '@manacommunityapp/api-sdk';
+import { createAutomationApi, createHubApi, createNodApi, NOD_PORTAL_PROFILES, type EduRecord } from '@manacommunityapp/api-sdk';
 import type { EducationBranchSummary, EducationCourseSummary } from '@manacommunityapp/types';
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Input, NotificationBanner, PageHeader, Spinner } from '@manacommunityapp/ui-kit';
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Input, NodControlPanel, NotificationBanner, PageHeader, Spinner } from '@manacommunityapp/ui-kit';
 import { api } from './lib/api';
 import { eduApi, textOf } from './lib/edu';
 import { currentYearId, loadProblems, sectionScope } from './lib/eduForms';
@@ -9,6 +9,8 @@ import { LoadProblem, Pick, staffLabel, staffRows } from './components/fields';
 
 const hubApi = createHubApi(api);
 const automationApi = createAutomationApi();
+const nodApi = createNodApi({ portal: 'education' });
+const nodProfile = NOD_PORTAL_PROFILES.education;
 
 export default function EducationAcademicsPage({ institutionId, canManage = true }: { institutionId: number | null; canManage?: boolean }) {
   const [branches, setBranches] = useState<EducationBranchSummary[]>([]);
@@ -313,6 +315,15 @@ export default function EducationAcademicsPage({ institutionId, canManage = true
           </div>
         </>
       )}
+
+      <NodControlPanel
+        client={nodApi}
+        appId={nodProfile.id}
+        portalName={nodProfile.name}
+        skillName={nodProfile.skill}
+        defaultWorkflow={nodProfile.defaultWorkflows[0]}
+        guardrails={nodProfile.guardrails}
+      />
     </div>
   );
 }
