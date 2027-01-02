@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { getPortalAccessRule } from '@manacommunityapp/auth-sdk';
 import { PortalAccessProvider } from '@manacommunityapp/auth-sdk/react';
-import { createAnalyticsHubApi, createAuthApi, createMyAccessApi, ManaApiError, type EduRecord, type EducationModuleState, type StoredUser } from '@manacommunityapp/api-sdk';
-import { AuthPanel, Button, Card, CardContent, MyAccessView, NotificationBanner, PageHeader, PortalAnalyticsHubView, Spinner, UserProfileMenu } from '@manacommunityapp/ui-kit';
+import { createAnalyticsHubApi, createAuthApi, createMyAccessApi, createNodApi, listPortalNodModules, ManaApiError, NOD_PORTAL_PROFILES, resolveNodModuleContext, type EduRecord, type EducationModuleState, type StoredUser } from '@manacommunityapp/api-sdk';
+import { AuthPanel, Button, Card, CardContent, MyAccessView, NodModuleDrawerButton, NotificationBanner, PageHeader, PortalAnalyticsHubView, Spinner, UserProfileMenu } from '@manacommunityapp/ui-kit';
+
+const nodApi = createNodApi({ portal: 'education' });
+const nodProfile = NOD_PORTAL_PROFILES.education;
+const nodModules = [...listPortalNodModules('education')];
 import { api, onUnauthorized } from './lib/api';
 import { pickInstitution } from './lib/eduForms';
 import { eduApi, errorText, textOf } from './lib/edu';
@@ -328,7 +332,24 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
               const preferred = list.filter((m) => ['education-workspace', 'education', 'my-education', 'my-work'].includes(m.key));
               return preferred.length > 0 ? preferred : list;
             }}
-            resolveLink={(href) => href}
+            resolveLink={(link) => {
+              if (!link) return null;
+              const p = link.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
+              if (p === '/admissions' || p.startsWith('/admissions/')) return '/admissions';
+              if (p === '/students' || p.startsWith('/students/')) return '/students';
+              if (p === '/attendance') return '/attendance';
+              if (p === '/academics' || p.startsWith('/academics/')) return '/academics';
+              if (p === '/exams' || p.startsWith('/exams/')) return '/exams';
+              if (p === '/institutions' || p.startsWith('/institutions/')) return '/institutions';
+              if (p === '/finance' || p.startsWith('/finance/') || p === '/payments') return '/finance';
+              if (p === '/hrm' || p === '/workforce' || p.startsWith('/staff')) return '/hr';
+              if (p === '/communication' || p === '/surveys') return '/communication';
+              if (p === '/sports' || p === '/events' || p === '/marketplace') return '/ecosystem';
+              if (p === '/jobs') return '/career';
+              if (p === '/academy' || p.startsWith('/academy/')) return '/academy';
+              if (p === '/reports') return '/reports';
+              return null;
+            }}
           />
         ) : activeItemId === 'reports' ? (
           <EducationGovernancePage institutionId={selectedInstitutionId} mode="reports" />
@@ -368,6 +389,17 @@ function EducationWorkspace({ user, onLogout, busy }: { user: StoredUser; onLogo
           />
         )}
       </EducationShell>
+      <NodModuleDrawerButton
+        variant="floating"
+        client={nodApi}
+        appId={nodProfile.id}
+        portalName={nodProfile.name}
+        skillName={nodProfile.skill}
+        activeModule={resolveNodModuleContext('education', pathname)}
+        modules={nodModules}
+        reviewerName={user.fullName || user.email}
+        guardrails={nodProfile.guardrails}
+      />
     </PortalAccessProvider>
   );
 }
